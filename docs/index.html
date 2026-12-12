@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Inventory Collector: Veröffentlichungsschlüssel / release key</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; color: #1a1a1a; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f4f4f4; border: 1px solid #ccc; padding: 0.75rem; font-size: 0.9rem; }
+  code { font-size: 0.9rem; }
+  h2 { margin-top: 2rem; }
+</style>
+</head>
+<body>
+<h1>Inventory Collector: Veröffentlichungsschlüssel</h1>
+
+<!-- release-keys -->
+<pre>
+PLACEHOLDER: Noch kein Schlüssel veröffentlicht. Diese Version ist nicht signiert. / No key published yet. This version is not signed.
+</pre>
+<!-- /release-keys -->
+
+<p>Steht oben eine Zeile der Form <code>collector-release namespaces="secmon-collector-release" sk-ssh-ed25519@openssh.com AAAA…</code>, ist sie der Schlüssel, mit dem Logic Joe jede Version ab dieser signiert. Der Befehl zur Einrichtung enthält dieselbe Zeile und prüft damit die Signatur (<code>ssh-keygen -Y verify</code>), bevor er etwas als root ausführt.</p>
+
+<p><strong>Sobald oben ein Schlüssel steht, gilt:</strong> Ein Befehl ohne diese Schlüsselzeile und eine Version ohne Signatur, die nach dem Schlüssel erscheint, sind nicht von Logic Joe; führen Sie ihn nicht aus. Ältere Versionen, die vor dem Schlüssel erschienen sind, bleiben unsigniert, auch wenn sie schon installiert sind; sie sind trotzdem von Logic Joe, und die nächste Aktualisierung ersetzt sie durch eine signierte. Solange oben der Platzhalter steht, ist keine Version signiert.</p>
+
+<h2>Vergleichen</h2>
+<ol>
+  <li>Im Befehl steht die Zeile zwischen <code>printf '%s\n' '</code> und <code>' &gt; allowed_signers</code>. Sie beginnt mit <code>collector-release namespaces="secmon-collector-release"</code>.</li>
+  <li>Suchen Sie die ganze Zeile in Ihrer Kundenunterlage; sie muss Zeichen für Zeichen dort stehen. Dieselbe Zeile steht auf dieser Seite und in der README des Collectors.</li>
+  <li>Steht sie nicht dort, führen Sie den Befehl nicht aus und melden Sie es Logic Joe. Logic Joe schickt nie einen Befehl per Mail.</li>
+</ol>
+
+<h2>Was die Signatur und der Vergleich belegen</h2>
+<ul>
+  <li>Die Signatur zeigt, dass Skript und Programme die Dateien sind, die der Inhaber dieses Schlüssels freigegeben hat. Sie schützt gegen einen übernommenen Download-Dienst und gegen Dateien, die unterwegs verändert wurden.</li>
+  <li>Gegen eine übernommene Plattform, die einen anderen Befehl mit einer anderen Zeile anzeigt, schützt nur der Vergleich.</li>
+  <li>Diese Seite, die README und die Liste der Schlüssel liegen im selben Repository bei GitHub. Wer das Repository oder die Organisation bei GitHub übernimmt, kann die Zeile an allen drei Stellen zugleich ändern. Unabhängig davon ist nur Ihre Kundenunterlage; vergleichen Sie zuerst mit ihr.</li>
+</ul>
+
+<h2>Quelltext, Nachbau, Sicherheit</h2>
+<ul>
+  <li>Quelltext: <a href="https://github.com/Logic-Joe-GmbH/inventory-collector">github.com/Logic-Joe-GmbH/inventory-collector</a>. Dort steht, was der Collector tut und was nicht, was er liest und was er sendet.</li>
+  <li>Nachbau: Die Programme lassen sich aus dem Quelltext Byte für Byte nachbauen und mit der Liste der Prüfsummen vergleichen (<a href="https://github.com/Logic-Joe-GmbH/inventory-collector#nachbauen-und-vergleichen">README, „Nachbauen und vergleichen“</a>).</li>
+  <li>Eine Schwachstelle melden: <a href="https://github.com/Logic-Joe-GmbH/inventory-collector/blob/main/SECURITY.md">SECURITY.md</a>.</li>
+</ul>
+
+<h2 lang="en">In English</h2>
+<div lang="en">
+<p>If the box above holds a line of the form <code>collector-release namespaces="secmon-collector-release" sk-ssh-ed25519@openssh.com AAAA…</code>, it is the key Logic Joe signs every release with from then on. The setup command contains the same line and checks the signature with it (<code>ssh-keygen -Y verify</code>) before it runs anything as root. <strong>Once a key stands above,</strong> a command without this key line and a release without a signature that appears after the key are not from Logic Joe; do not run it. Older releases, published before the key, stay unsigned even when they are already installed; they are still from Logic Joe, and the next update replaces them with a signed one. While the placeholder stands, no release is signed.</p>
+<p>To compare: in the command, the line stands between <code>printf '%s\n' '</code> and <code>' &gt; allowed_signers</code>. Look for the whole line in your customer documents; it must stand there character for character. If it does not, do not run the command, and tell Logic Joe. Logic Joe never sends a command by mail.</p>
+<p>What this proves: the signature shows that script and programs are the files the holder of the key released, and it protects against a taken-over download service and against files changed on the way. Against a taken-over platform that shows another command with another line, only the comparison protects. This page, the README and the list of keys live in the same repository at GitHub; whoever takes over the repository or the organisation can change the line in all three. Only your customer documents are independent of it; compare with them first.</p>
+<p>Source: <a href="https://github.com/Logic-Joe-GmbH/inventory-collector">github.com/Logic-Joe-GmbH/inventory-collector</a>. To report a vulnerability: <a href="https://github.com/Logic-Joe-GmbH/inventory-collector/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+</div>
+</body>
+</html>

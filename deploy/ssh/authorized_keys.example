@@ -1,0 +1,5 @@
+# Install as /etc/ssh/authorized_keys.d/inventory-read (owner root, mode 0644),
+# outside the home directory of the user, so the user cannot change it.
+# One line: no terminal, no forwarding, exactly one program, only from the
+# address of the platform. Replace address and key.
+restrict,command="/usr/local/bin/inventory-collector print",from="203.0.113.10" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEX secmon-inventory-read

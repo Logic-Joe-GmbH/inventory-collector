@@ -1,0 +1,12 @@
+# Once a day, at a random time within six hours after midnight, so that not all
+# hosts report at the same moment. A run missed while the host was off is made up.
+[Unit]
+Description=Daily run of the inventory collector
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=6h
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

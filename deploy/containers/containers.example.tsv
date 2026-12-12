@@ -1,0 +1,4 @@
+# name	image	digest
+web-1	nginx:1.27	sha256:0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e
+api	registry.example.test/team/api:2.4.1	sha256:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12
+cache	valkey/valkey:8	-

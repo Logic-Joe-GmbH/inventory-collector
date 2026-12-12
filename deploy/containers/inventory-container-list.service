@@ -1,0 +1,12 @@
+# Example for the administrator: writes the container list for the collector.
+# This unit has access to Docker; the collector has not.
+[Unit]
+Description=Write the container list for the inventory collector
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/write-container-list.sh
+StateDirectory=inventory-collector-admin
+StateDirectoryMode=0755

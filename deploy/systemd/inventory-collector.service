@@ -1,0 +1,112 @@
+# Inventory collector: reports the software state of this host to the platform.
+# Runs once per start (see inventory-collector.timer), as its own user, without
+# any privilege, and may reach nothing in the network but the platform.
+[Unit]
+Description=Inventory collector (reports software versions, nothing else)
+# The discovery of applications runs before every run; if it
+# fails, the run reports what the last discovery found.
+Wants=network-online.target inventory-collector-discover.service
+After=network-online.target inventory-collector-discover.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/inventory-collector run
+
+# Its own user, no additional groups. Created by sysusers.d/inventory-collector.conf.
+User=inventory-collector
+Group=inventory-collector
+SupplementaryGroups=
+
+# The only places the service can write: state (last checksum, counter) and log.
+StateDirectory=inventory-collector
+StateDirectoryMode=0750
+LogsDirectory=inventory-collector
+LogsDirectoryMode=0750
+UMask=0027
+
+# No privileges, and no way to get any.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @mount @debug @module @reboot @swap @obsolete
+# A call outside the filter fails with an error instead of ending the program.
+# The group @resources stays allowed: the Go runtime reads and raises its limit
+# of open files at start (prlimit64), which belongs to that group.
+SystemCallErrorNumber=EPERM
+# No environment is passed on; the program reads none.
+Environment=
+KeyringMode=private
+
+# File system: the service starts in an empty one. Only what is bound in below
+# exists for it, read-only: the program, its configuration, the fixed list of
+# the detection, and what the name resolution and the check of the platform's
+# certificate need. Everything else on the host (home directories, other
+# applications, their .env files, /etc) is not there, whatever its permissions.
+# "-" in front of a path: skipped if the host does not have it.
+TemporaryFileSystem=/:ro
+BindReadOnlyPaths=/usr/local/bin/inventory-collector
+BindReadOnlyPaths=/etc/inventory-collector
+BindReadOnlyPaths=-/usr/lib/os-release
+BindReadOnlyPaths=-/var/lib/dpkg/status
+BindReadOnlyPaths=-/var/lib/apt/lists
+BindReadOnlyPaths=-/etc/resolv.conf
+BindReadOnlyPaths=-/etc/ssl/certs/ca-certificates.crt
+# What the discovery found: the list and copies of the lockfiles, not the
+# directories of the applications.
+BindReadOnlyPaths=-/var/lib/inventory-collector-discovery
+# Whether the host asks for a restart and for which packages (Debian, Ubuntu);
+# missing files mean "not reported".
+BindReadOnlyPaths=-/run/reboot-required
+BindReadOnlyPaths=-/run/reboot-required.pkgs
+# The release and the build of the running kernel, the two files of /proc/sys
+# the program reads; the rest of /proc but the processes stays hidden
+# (ProcSubset=pid). The start comes from sysinfo(2), not from /proc/stat.
+# "-": a kernel or runtime without a file does not stop the unit; the
+# release is then "absent", the build not reported.
+BindReadOnlyPaths=-/proc/sys/kernel/osrelease:/run/inventory-collector/osrelease
+BindReadOnlyPaths=-/proc/sys/kernel/version:/run/inventory-collector/kernel-version
+# What the configuration of this host names (lockfiles, files of product rules,
+# the container list, the directories for syft) is bound in by a drop-in, file
+# by file: see inventory-collector.service.d/paths.conf.example.
+BindPaths=/var/lib/inventory-collector /var/log/inventory-collector
+MountAPIVFS=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RemoveIPC=yes
+
+# Network: outgoing to the platform only. Replace the second address with the
+# address of the ingest interface. The first is the local resolver of
+# systemd-resolved, and nothing else on the loopback interface: no local proxy,
+# no database. With a resolver elsewhere, put its address there instead, or put
+# the name of the platform into a hosts file and bind that in.
+RestrictAddressFamilies=AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=127.0.0.53
+IPAddressAllow=203.0.113.10
+# No listening socket, on no port.
+SocketBindDeny=any
+
+# Bounds: a run that hangs or grows is ended.
+TimeoutStartSec=20min
+MemoryMax=512M
+TasksMax=64
+CPUQuota=50%
+Nice=10
+IOSchedulingClass=idle

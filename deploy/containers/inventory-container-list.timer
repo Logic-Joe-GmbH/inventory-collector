@@ -1,0 +1,10 @@
+# Shortly before the earliest run of the collector.
+[Unit]
+Description=Daily container list for the inventory collector
+
+[Timer]
+OnCalendar=*-*-* 23:30:00
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

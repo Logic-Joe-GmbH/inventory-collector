@@ -1,0 +1,24 @@
+{
+  "platform_url": "https://ingest.example.test",
+  "token_file": "/etc/inventory-collector/token",
+  "host_label": "web-01",
+  "applications": [
+    {
+      "service": "website",
+      "environment": "production",
+      "kind": ["composer", "npm"],
+      "path": "/var/www/website/current",
+      "system": "sys_replace_with_the_identifier_from_the_platform"
+    }
+  ],
+  "product_rules": [
+    {
+      "name": "tomcat",
+      "file": "/opt/tomcat/RELEASE-NOTES",
+      "pattern": "Apache Tomcat Version ([0-9][0-9A-Za-z.-]*)",
+      "cpe_vendor": "apache",
+      "cpe_product": "tomcat"
+    }
+  ],
+  "container_list": "/var/lib/inventory-collector-admin/containers.tsv"
+}

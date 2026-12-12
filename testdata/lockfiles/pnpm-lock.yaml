@@ -1,0 +1,149 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+catalogs:
+  default:
+    zod:
+      specifier: ^4.6.7
+      version: 4.6.7
+
+importers:
+
+  .:
+    dependencies:
+      '@acme/ui':
+        specifier: '^1.0.0'
+        version: 1.3.2(react-lite@18.3.1)
+      express-lite:
+        specifier: '^2.1.0'
+        version: 2.1.4
+      minimist:
+        specifier: '^1.2.5'
+        version: 1.2.5
+      react-lite:
+        specifier: '^18.3.0'
+        version: 18.3.1
+      string-width-cjs:
+        specifier: 'npm:string-width@^4.2.0'
+        version: string-width@4.2.3
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+      JSONStream:
+        specifier: '^1.3.5'
+        version: 1.3.5
+      tarball-only:
+        specifier: 'https://files.example.test/downloads/tarball-only.tgz'
+        version: https://files.example.test/downloads/tarball-only.tgz
+      git-only:
+        specifier: 'github:acme/git-only'
+        version: https://codeload.git.example.test/acme/git-only/tar.gz/0a1b2c3d4e5f60718293a4b5c6d7e8f901234567
+    optionalDependencies:
+      fs-watch-lite:
+        specifier: '^3.0.0'
+        version: 3.0.1
+    devDependencies:
+      vitest-lite:
+        specifier: '^1.2.0'
+        version: 1.2.5
+
+  packages/shop:
+    dependencies:
+      '@acme/site':
+        specifier: 'workspace:*'
+        version: link:../..
+      ms:
+        specifier: '^2.1.0'
+        version: 2.1.3
+
+packages:
+
+  '@acme/ui@1.3.2':
+    resolution: {integrity: sha512-9/WtGQi76ey98kkf+ZuBqL/Yhgx8riXabmvsEjo2p6k1fq6ZSN8OLuGiiIqlwbO7iP0Jbt8cuLgxCPH5boV0+g==}
+
+  JSONStream@1.3.5:
+    resolution: {integrity: sha512-ISM7L0yq2ytnv3QXh4z4X3y4sdA7uHHo3fr/D0Ca9zmG6eDW5yLv4b6450WUiY/6q+t0qrB96VazqgaWNcf/hQ==}
+
+  'tarball-only@https://files.example.test/downloads/tarball-only.tgz':
+    resolution: {tarball: https://files.example.test/downloads/tarball-only.tgz}
+    version: 1.1.0
+
+  'git-only@https://codeload.git.example.test/acme/git-only/tar.gz/0a1b2c3d4e5f60718293a4b5c6d7e8f901234567':
+    resolution: {type: git, repo: https://git.example.test/acme/git-only.git, commit: 0a1b2c3d4e5f60718293a4b5c6d7e8f901234567}
+    version: 0.3.0
+
+  chai-lite@5.1.0:
+    resolution: {integrity: sha512-1VOtUecT23Kc0oOlPr/EX6Gn8Ja4IZszgeLWDYvqh5F8ajGROnKC73yAImqQdio/oss8vXkcYsJTSf6n4Pxthw==}
+
+  express-lite@2.1.4:
+    resolution: {integrity: sha512-gnNWmwZt8M3jl+PGVPJGAxCntYIiBR/2c5FCduRjZOk0/gt3QwTwFuGNpt9Fp/kQf36Kpwp6KTrhy6DOLZrtUw==}
+
+  fs-watch-lite@3.0.1:
+    resolution: {integrity: sha512-5ZFwlVfsCDL4sSSzYVA1ebrLUarZWP9FsOrZfaBsLxShak9bVOKNJVjhzKU6vKO3O6Y6BNXeD2pP9xH295JMBA==}
+
+  minimist@1.2.5:
+    resolution: {integrity: sha512-OFT8dstcfbDA9rgWVzYDhq/lbcl+f9YgxMtJ6P06NY++N6X8HDuYquthGqOjo0FsECeIhksZ6mDSKqqq6I5AkQ==}
+
+  ms@2.0.0:
+    resolution: {integrity: sha512-SJzvZFXKZg0obF3alrdK1o55wo89m8X1eqAhznht4Y7+MHQT/NK15teX69yKKzyAeDx4v8AirEs7pzTiglJKQQ==}
+
+  ms@2.1.3:
+    resolution: {integrity: sha512-xizmfRVVemYweRbCAEhpzx5UpR3f8mHhpQyfZjCk0zbSR1ngDtt5iLALI3yQUtrNW2rM5BfkHceoHPR84TJpYA==}
+
+  react-lite@18.3.1:
+    resolution: {integrity: sha512-lfTJLSjXJynbu8N27gFxCTQP8mEzm/BAzad+qnJWqdnUQDZAVOxgNI8QxMVznb/IP/X+ZU2AqaLhImUAyQuTpw==}
+
+  string-width@4.2.3:
+    resolution: {integrity: sha512-8ixCHek2hygHrMwRzw4EKPxiJuhVN0WThMNPs0/IrmVbvQAZ48falYJVrt/9MpkSpuNTs2ft5CMEJgkL7smgEA==}
+
+  tiny-colors@1.1.0:
+    resolution: {integrity: sha512-m6jY0mK2n8tmZ6SWM1q7YgxDNBisjDgdpUlzCqwmxFNRYzN22w8hfXA8xGRWqM1HvvHDMSANP6LnomalRb8atQ==}
+
+  vitest-lite@1.2.5:
+    resolution: {integrity: sha512-qKa6kN//WET0qYASnPj3YVnPkvPU39OWC9R1X34CPC2e/ESUXoD10rqjrgogCHLKRO3G7a5I2apx75Uuk56mug==}
+
+  zod@4.6.7:
+    resolution: {integrity: sha512-NpaicJ3+PpfIrESdfiHzNZfM3LmADO4MQJmj1Ml41PzsbdfQnObFAEPsZvi3lvGc+KN4LCpUGSpdwY6RUgZBFQ==}
+
+snapshots:
+
+  '@acme/ui@1.3.2(react-lite@18.3.1)':
+    dependencies:
+      ms: 2.1.3
+      react-lite: 18.3.1
+
+  JSONStream@1.3.5: {}
+
+  'tarball-only@https://files.example.test/downloads/tarball-only.tgz': {}
+
+  'git-only@https://codeload.git.example.test/acme/git-only/tar.gz/0a1b2c3d4e5f60718293a4b5c6d7e8f901234567': {}
+
+  chai-lite@5.1.0: {}
+
+  express-lite@2.1.4:
+    dependencies:
+      ms: 2.0.0
+
+  fs-watch-lite@3.0.1: {}
+
+  minimist@1.2.5: {}
+
+  ms@2.0.0: {}
+
+  ms@2.1.3: {}
+
+  react-lite@18.3.1: {}
+
+  string-width@4.2.3: {}
+
+  tiny-colors@1.1.0: {}
+
+  vitest-lite@1.2.5:
+    dependencies:
+      chai-lite: 5.1.0
+      tiny-colors: 1.1.0
+
+  zod@4.6.7: {}
