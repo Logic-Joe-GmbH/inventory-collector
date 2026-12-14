@@ -125,6 +125,8 @@ inventory-collector print > bestandsaufnahme.json
 
 Was ein Lauf tatsächlich gesendet hat, steht im Protokoll auf dem Server (`/var/log/inventory-collector/collector.log`), zwei Zeilen je Anfrage: `sending`, bevor sie hinausgeht, und das Ergebnis danach; jeweils mit Zeitpunkt, Art (`snapshot` oder `heartbeat`), Zähler, Prüfsumme, Ziel, Größe, Statuscode. Die Prüfsumme ist dieselbe, die `print` nennt. Inhalte stehen nicht im Protokoll. Lässt sich die erste Zeile nicht schreiben (Protokoll fehlt, Platte voll), sendet der Collector nichts.
 
+**Unabhängig prüfen lassen:** ein Prompt für einen Coding-Agenten, auf Deutsch und Englisch: <https://logic-joe-gmbh.github.io/inventory-collector/pruefen.html> (aus `docs/pruefen.html` dieses Repositorys).
+
 ## Was gesendet wird
 
 - Hat sich der Stand geändert (oder fehlt der lokale Zustand), sendet der Collector die vollständige Bestandsaufnahme: `POST /v1/snapshots`.
