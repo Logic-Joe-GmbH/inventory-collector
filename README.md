@@ -13,7 +13,7 @@ Auf dem Server laufen zwei Einheiten von systemd mit verschiedenen Rechten, dazu
 | **Lauf** `inventory-collector run` (Dienst `inventory-collector.service`, täglich per Timer mit zufälliger Verzögerung) | eigener Benutzer `inventory-collector`, keine Capabilities, `NoNewPrivileges`, leeres Dateisystem mit den Dateien, die er lesen soll, `ProtectHome`, `ProcSubset=pid`, leere Umgebung; im Netz nur die Adressen der Plattform (bei einer Einrichtung von Hand dazu der lokale Resolver), kein Port | die feste Liste aus „Was der Collector erfasst“, die Dateien, die die Konfiguration nennt, und die Kopien der Lockfiles, die die Suche abgelegt hat | je Anfrage ein Umschlag an genau eine Adresse (`platform_url`), höchstens drei Anfragen je Lauf: die vollständige Bestandsaufnahme, wenn sich etwas geändert hat, sonst ein Lebenszeichen (unten, „Was gesendet wird“). Verlangt die Plattform auf ein Lebenszeichen die vollständige Bestandsaufnahme (412), folgt sie im selben Lauf; nach einem abgelehnten Zähler (409) oder einem vorübergehenden Fehler folgt ein weiterer Versuch. Vom Dienst zurück wertet er nur den Statuscode aus | `deploy/systemd/inventory-collector.service`; was er liest: `internal/fsaccess`, `internal/detect`; Senden: `internal/app/app.go` (`run`), `internal/transport/transport.go` |
 | **Suche** `inventory-collector discover` (Dienst `inventory-collector-discover.service`, vor jedem Lauf und bei der Einrichtung) | **root**, aber von den Rechten von root nur eines: jede Datei lesen und jedes Verzeichnis durchsuchen (`CapabilityBoundingSet=CAP_DAC_READ_SEARCH`); kein Netz (`PrivateNetwork=yes`), kein Port, schreibt nur ihr Verzeichnis `/var/lib/inventory-collector-discovery` | Verzeichnislisten an den üblichen Orten, Dateien mit dem Namen eines Lockfiles, die Konfigurationen von nginx in `sites-enabled` und `conf.d` und von Apache in `sites-enabled` (eine Verknüpfung dort liest sie in `sites-available`) und die Einheiten in `/etc/systemd/system` (jede Datei zeilenweise, höchstens 1 MiB, um die eine Direktive `root`, `DocumentRoot` oder `WorkingDirectory` zu finden), die Paketdatenbank für die Zahl der Pakete, ihre Konfiguration `/etc/inventory-collector/config.json` und ihr Salz `/var/lib/inventory-collector-discovery/salt` | nichts: Sie hat kein Netz. Sie legt Kopien der gefundenen Lockfiles und eine Liste ab, die der Lauf liest; aus den Konfigurationen behält sie nur den Pfad der Direktive, und der Lauf sendet keinen Pfad | `deploy/systemd/inventory-collector-discover.service`; `internal/discover/discover.go`, `internal/discover/output.go`; `internal/app/app.go` (`discover`) |
 | **Probelauf** `inventory-collector print` | von `install.sh` gestartet: als einmalige Einheit mit dem Benutzer und den eingebundenen Dateien des Dienstes auf leerem Dateisystem, `ProcSubset=pid`, ohne Netz, `NoNewPrivileges`; von Hand gestartet: mit den Rechten des Aufrufers, meist root, und was er liest, begrenzt dann nur der Code | wie der Lauf (dieselbe feste Liste) | nichts: Er gibt den Körper aus, den ein Lauf senden würde, ohne den Zähler | `deploy/install/install.sh` (Schritt 7); `internal/app/app.go` (`print`) |
-| **Einrichtung** `install.sh` (einmal bei der Einrichtung, wieder bei jeder Aktualisierung) | root, von Hand mit `sudo` gestartet | seine Angaben, die geladenen Dateien | lädt von der Plattform die Dateien der Version und prüft sie (Signatur, wenn signiert; Prüfsummen immer), bevor es etwas ändert; löst den Einmal-Code gegen die Kennung des Hosts ein (`POST /v1/enrollments`: Code und Kennung des Hosts in der Plattform gehen hinaus, die Kennung kommt zurück). Das geschieht **vor** dem Probelauf und vor der Frage, ob gesendet werden soll; gesendet wird die erste Bestandsaufnahme erst nach `j`, mit `--yes` ohne Frage | `deploy/install/install.sh` |
+| **Einrichtung** `install.sh` (einmal bei der Einrichtung, wieder bei jeder Aktualisierung) | root, von Hand mit `sudo` gestartet | seine Angaben, die geladenen Dateien; mit Einrichtungsschlüssel die Datei von `--key-file` und, ohne `--host-label`, den Hostnamen (`uname -n`); nach dem ersten Lauf die letzten zwei Zeilen seines Protokolls, nach einem gescheiterten die letzten 20 Zeilen seines Journals (mit Einrichtungsschlüssel und schon vorhandener Kennung dazu die letzte Zeile des Protokolls) | lädt von der Plattform die Dateien der Version und prüft sie (Signatur, wenn signiert; Prüfsummen immer), bevor es etwas ändert; löst den Einmal-Code gegen die Kennung des Hosts ein (`POST /v1/enrollments`: Code und Kennung des Hosts in der Plattform gehen hinaus, die Kennung kommt zurück; genau einmal, ohne Wiederholung) oder einen Einrichtungsschlüssel (Schlüssel und Name des Servers gehen hinaus, der Name ist `--host-label` oder sonst der Hostname; bei Zeitüberschreitung und bei 408, 429, 500, 502, 503 und 504 bis zu acht Wiederholungen; die Kennung kommt zurück). Das geschieht **vor** dem Probelauf und vor der Frage, ob gesendet werden soll; gesendet wird die erste Bestandsaufnahme erst nach `j`, mit `--yes` ohne Frage | `deploy/install/install.sh` |
 | **Lesender SSH-Lauf** (nur wenn der Administrator ihn statt des Dienstes einrichtet) | eigener Benutzer `inventory-read`, nur Schlüssel der Plattform, nur von ihrer Adresse | wie der Probelauf | Die Plattform meldet sich per SSH an und startet genau `inventory-collector print`; ein anderes Kommando, Terminal oder Weiterleitung gibt es nicht. Das ist die einzige Stelle, an der die Plattform etwas auf dem Server startet | `deploy/ssh/authorized_keys.example`, `deploy/ssh/sshd_config.d-inventory-read.conf` |
 
 Was es nicht gibt:
@@ -34,11 +34,11 @@ Beiträge von außen (Pull Requests, Issues mit Code) werden nicht angenommen: D
 
 <!-- release-keys -->
 ```text
-PLACEHOLDER: Noch kein Schlüssel veröffentlicht. Diese Version ist nicht signiert. / No key published yet. This version is not signed.
+collector-release namespaces="secmon-collector-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ92xRdFZpHQ7hI9NWJt2R0OZotddmCABfPq7IfQ/GVU
 ```
 <!-- /release-keys -->
 
-Steht oben eine Zeile der Form `collector-release namespaces="secmon-collector-release" sk-ssh-ed25519@openssh.com AAAA…`, ist sie der Schlüssel, mit dem Logic Joe jede Version ab dieser signiert (OpenSSH, `ssh-keygen -Y sign`, Namensraum `secmon-collector-release`). Der private Schlüssel ist für einen Hardware-Schlüssel beim Eigentümer von Logic Joe vorgesehen; er liegt nie in der Plattform, in der Pipeline oder auf einem Server.
+Steht oben eine Zeile der Form `collector-release namespaces="secmon-collector-release" ssh-ed25519 AAAA…` (ein Schlüssel als Datei) oder `collector-release namespaces="secmon-collector-release" sk-ssh-ed25519@openssh.com AAAA…` (ein Schlüssel auf einem Sicherheitsschlüssel), ist sie der Schlüssel, mit dem Logic Joe jede Version ab dieser signiert (OpenSSH, `ssh-keygen -Y sign`, Namensraum `secmon-collector-release`). Der private Schlüssel liegt als Datei mit Passphrase auf dem Rechner des Eigentümers von Logic Joe; er liegt nie in der Plattform, in der Pipeline oder auf einem Server.
 
 **Woran Sie eine signierte Version erkennen:** `release.json` trägt `sha256sums_signature`; der Dienst liefert `SHA256SUMS.sig` mit; der Befehl der Plattform schreibt die Schlüsselzeile mit `printf '%s\n' '…' > allowed_signers` in eine Datei, prüft mit `ssh-keygen -Y verify` und gibt `install.sh` die Angabe `--allowed-signers`. **Sobald oben ein Schlüssel steht, gilt:** Eine Version ohne Signatur, die nach dem Schlüssel erscheint, und ein Befehl ohne Schlüsselzeile sind nicht von Logic Joe; führen Sie ihn nicht aus. Ältere Versionen, die vor dem Schlüssel erschienen sind, bleiben unsigniert, auch wenn sie schon installiert sind; sie sind trotzdem von Logic Joe, und die nächste Aktualisierung ersetzt sie durch eine signierte. Solange oben der Platzhalter steht, ist keine Version signiert, und der Befehl prüft nur Prüfsummen, deren Sollwert von der Plattform kommt.
 
@@ -53,7 +53,7 @@ Steht oben eine Zeile der Form `collector-release namespaces="secmon-collector-r
 ## Schnellstart
 
 1. In der Plattform am Host **Erfassung einrichten** wählen.
-2. Den angezeigten Befehl (eine Zeile) auf dem Server als Benutzer mit sudo ausführen. Bei einer signierten Version prüft die Zeile zuerst, dass `ssh-keygen` aus OpenSSH 8.2 oder neuer da ist (sonst Abbruch mit dem Namen des Pakets `openssh-client`), lädt `SHA256SUMS`, die Signatur und `install.sh` in ein leeres Verzeichnis, prüft die Signatur mit der Schlüsselzeile aus dem Befehl, dann die Prüfsumme der Liste gegen den Wert der Plattform und `install.sh` gegen die Liste, und führt erst dann `install.sh` mit sudo aus. Bei einer nicht signierten Version prüft sie nur `install.sh` gegen die Prüfsumme der Plattform. Scheitert eine Prüfung, ist nichts installiert und der Einmal-Code nicht verbraucht. Das Skript prüft seine eigenen Downloads noch einmal, legt Programm, Benutzer, Konfiguration und Einheiten an, löst den Code ein, sucht nach Anwendungen, zeigt eine Zusammenfassung (zum Beispiel *Gefunden: 2 Anwendungen (shop, blog), 412 Pakete.*) und den Probelauf und fragt vor dem ersten Senden.
+2. Den angezeigten Befehl (eine Zeile) auf dem Server als Benutzer mit sudo ausführen. Bei einer signierten Version prüft die Zeile zuerst, dass `ssh-keygen` aus OpenSSH 8.2 oder neuer da ist (sonst Abbruch mit dem Namen des Pakets `openssh-client`), lädt `SHA256SUMS`, die Signatur und `install.sh` in ein leeres Verzeichnis, prüft die Signatur mit der Schlüsselzeile aus dem Befehl, dann die Prüfsumme der Liste gegen den Wert der Plattform und `install.sh` gegen die Liste, und führt erst dann `install.sh` mit sudo aus. Bei einer nicht signierten Version prüft sie nur `install.sh` gegen die Prüfsumme der Plattform. Scheitert eine Prüfung, ist nichts installiert und der Einmal-Code nicht verbraucht. Das Skript prüft seine eigenen Downloads noch einmal, legt Programm, Benutzer, Konfiguration und Einheiten an, löst den Code ein, sucht nach Anwendungen, zeigt eine Zusammenfassung (zum Beispiel *Gefunden: 2 Anwendungen (shop, blog), 412 Pakete.*) und den Probelauf und fragt vor dem ersten Senden. Hat es einen Einmal-Code oder einen Einrichtungsschlüssel eingelöst, zeigt es am Ende einen **Prüfwert** (`Prüfwert: 3F9A-71C2`): die ersten acht Hexadezimalzeichen der SHA-256 über `secmon-check-value:` und die SHA-256 der eben erhaltenen Kennung. Gebraucht wird er bei einer Einrichtung über einen Einrichtungslink (auf der Seite des Links), im Kundenportal (im Dialog der Einrichtung) und mit einem Einrichtungsschlüssel (unter „Warten auf den Prüfwert“); erst mit ihm zählt die Bestandsaufnahme. Das Skript sendet ihn nicht; die Plattform bildet ihn selbst aus der Prüfsumme der Kennung.
 3. In der Plattform am Host unter **Gefundene Anwendungen** jede Anwendung einem System zuordnen oder aus dem Fund ein neues anlegen. Fertig: Auf dem Server ist nichts einzustellen; der Collector meldet täglich und nimmt neue Anwendungen von selbst auf.
 
 Die Abschnitte unten beschreiben dieselben Schritte von Hand und dienen als Nachschlagewerk. Die Plattform zeigt sie auch einzeln („Schritt für Schritt“), mit denselben Prüfungen.
@@ -89,7 +89,8 @@ Laufzeiten wie PHP oder Node.js erscheinen als Pakete der Paketdatenbank. Für L
 - Benutzerlisten
 - Protokolle
 - Nutzdaten
-- Hostnamen und IP-Adressen des Servers
+- IP-Adressen des Servers; die Plattform sieht wie jeder Dienst im Netz die Absenderadresse einer Verbindung und hält sie bei der Einlösung eines Codes oder Schlüssels fest
+- der Hostname des Servers, mit einer Ausnahme bei der Einrichtung: Mit einem Einrichtungsschlüssel und ohne `--host-label` liest `install.sh` ihn (`uname -n`) und nimmt ihn als Namen des Hosts in der Plattform und als `host_label` der Konfiguration. Dann geht er bei der Einlösung hinaus und danach in jedem Umschlag, Bestandsaufnahme wie Lebenszeichen. Mit `--host-label NAME` geht stattdessen `NAME` hinaus. Das Programm selbst enthält keinen Aufruf, der den Hostnamen liest (zur Standardbibliothek von Go unten, „Kein Code dafür“), und ermittelt ihn nie selbst; hinaus geht er nur als `host_label` aus der Konfiguration.
 
 So ist das abgesichert:
 
@@ -105,7 +106,7 @@ Was Sie wissen sollten:
 
 - Die **Bezeichnung einer Paketquelle** (Feld `Origin` ihrer Release-Datei, zum Beispiel `Ubuntu` oder `deb.sury.org`) wird übertragen. Die Adresse eines Spiegelservers wird nicht übertragen.
 - **Containernamen** und **Image-Namen** werden übertragen, wie sie in der Liste stehen. Den Namen der Registry lässt der Collector weg, solange `containers_keep_registry` nicht gesetzt ist.
-- `host_label` und die Namen der Anwendungen (`service`) wählen Sie selbst. Tragen Sie dort keinen Hostnamen ein, wenn er nicht übertragen werden soll.
+- `host_label` und die Namen der Anwendungen (`service`) wählen Sie selbst. Tragen Sie dort keinen Hostnamen ein, wenn er nicht übertragen werden soll. `install.sh` schreibt `host_label` bei der ersten Einrichtung: mit Einmal-Code `--host-label` oder sonst `server`, mit Einrichtungsschlüssel `--host-label` oder sonst den Hostnamen. Ändern lässt es sich danach in `/etc/inventory-collector/config.json`; der Name des Hosts in der Plattform ändert sich dadurch nicht.
 - **Syft** ist ein fremdes Programm und liest die Verzeichnisse, die Sie ihm in der Konfiguration zuweisen, selbst; die Sperrliste des Collectors gilt dort nicht. Der Collector übernimmt aus dessen Ausgabe nur Name, Version und Kennung; Pfade und alles andere verwirft er. Namen stammen dabei aus den gelesenen Archiven und Programmen. Weisen Sie Syft nur Verzeichnisse mit Bibliotheken zu, nie das Stammverzeichnis einer Anwendung. Ohne den Abschnitt `syft` in der Konfiguration wird kein fremdes Programm gestartet.
 
 ## Prüfen, was den Server verlässt
@@ -133,7 +134,7 @@ Was ein Lauf tatsächlich gesendet hat, steht im Protokoll auf dem Server (`/var
 - Die Verbindung ist HTTPS mit Prüfung des Zertifikats (mindestens TLS 1.2). Proxy-Einstellungen aus der Umgebung werden nicht verwendet.
 - Die Adresse der Plattform löst `install.sh` bei der Einrichtung auf und bindet die Adressen als `/etc/hosts` in den Dienst ein; der Dienst braucht dann keinen DNS. Bei einer Einrichtung von Hand nach dem Beispiel unten erreicht er zusätzlich den lokalen Resolver `127.0.0.53`.
 
-Mehr verlässt den Server durch das Programm nicht: keine weitere Anfrage, keine Telemetrie, keine Fehlerberichte. **Das Programm empfängt nur die Statuscodes** dieser beiden Anfragen. **Das Skript `install.sh`** lädt bei der Einrichtung und bei jeder Aktualisierung die Dateien der Version von der Plattform und prüft sie, bevor es etwas ändert, und löst einmal den Einmal-Code gegen die Kennung des Hosts ein (`POST /v1/enrollments` mit Code und Kennung des Hosts in der Plattform; zurück kommt die Kennung). Das geschieht vor dem Probelauf und vor der Frage, ob gesendet werden soll.
+Mehr verlässt den Server durch das Programm nicht: keine weitere Anfrage, keine Telemetrie, keine Fehlerberichte. **Das Programm empfängt nur die Statuscodes** dieser beiden Anfragen. **Das Skript `install.sh`** lädt bei der Einrichtung und bei jeder Aktualisierung die Dateien der Version von der Plattform und prüft sie, bevor es etwas ändert. Dann löst es den Einmal-Code genau einmal gegen die Kennung des Hosts ein (`POST /v1/enrollments` mit Code und Kennung des Hosts in der Plattform; zurück kommt die Kennung). Mit einem Einrichtungsschlüssel sendet es stattdessen Schlüssel und Namen des Servers (`--host-label`, sonst den Hostnamen aus `uname -n`), mit bis zu acht Wiederholungen (unten, „Viele Server mit einem Einrichtungsschlüssel“); zurück kommt die Kennung. Das geschieht vor dem Probelauf und vor der Frage, ob gesendet werden soll.
 
 ### Der Umschlag
 
@@ -145,7 +146,7 @@ Der Körper ist JSON: ein kleiner Umschlag um eine Stückliste im Format Cyclone
 | `collector` | `name` (`inventory-collector`) und `version` des Programms |
 | `collected_at` | Zeitpunkt der Erhebung in UTC, auf die Sekunde |
 | `sequence` | fortlaufender Zähler der gesendeten Anfragen; `print` zeigt ihn nicht, weil es nichts sendet |
-| `host_label` | die Bezeichnung aus der Konfiguration, frei gewählt; kein Hostname |
+| `host_label` | die Bezeichnung aus der Konfiguration, frei wählbar; `install.sh` schreibt mit Einrichtungsschlüssel ohne `--host-label` den Hostnamen hinein (oben, „Was der Collector nicht erfasst“) |
 | `content_sha256` | SHA-256 über `{"targets":…,"bom":…}`, die Felder so, wie sie im Körper stehen; ein Lebenszeichen trägt die Summe der letzten Bestandsaufnahme |
 | `host_state_sha256` | SHA-256 über `running_kernel` und `reboot_required` aus `host_state` |
 | `targets` | jedes Ziel der Erhebung mit seinem Status (unten) |
@@ -157,7 +158,7 @@ Ein gekürztes Beispiel (vollständig in `testdata/print.golden.json`):
 ```json
 {
   "schema_version": "2",
-  "collector": { "name": "inventory-collector", "version": "0.4.0" },
+  "collector": { "name": "inventory-collector", "version": "0.4.2" },
   "collected_at": "2026-12-10T03:12:00Z",
   "sequence": 412,
   "host_label": "web-01",
@@ -245,6 +246,23 @@ Voraussetzung: ein Linux-Server mit systemd und dpkg (Debian, Ubuntu und davon a
 
    Der Timer startet den Dienst einmal täglich mit zufälliger Verzögerung. Der Dienst läuft als eigener Benutzer ohne Zusatzgruppen und ohne jedes Sonderrecht, darf nur in sein Zustands- und Protokollverzeichnis schreiben, darf im Netz nur die eingetragenen Adressen erreichen und keinen Port öffnen. Meldet ein Lauf ein Ziel als `absent` oder `unreadable`, fehlt meist die Zeile im Drop-in oder das Leserecht. `systemd-analyze security inventory-collector.service` zeigt die Einstufung. Prüfen lässt sich die Einheit mit `systemd-analyze verify /etc/systemd/system/inventory-collector.service`.
 
+### Viele Server mit einem Einrichtungsschlüssel
+
+Für viele Server eines Systems erzeugt die Plattform (intern oder im Kundenportal) einen **Einrichtungsschlüssel**: gültig für höchstens 20 Server und höchstens 24 Stunden, nur einmal angezeigt, jederzeit widerrufbar. `install.sh` nimmt ihn statt eines Einmal-Codes, nur über die Standardeingabe (`--key-stdin`) oder aus einer Datei (`--key-file DATEI`), nie als Argument; dann ohne `--host`. Der Server wird ein neuer Host des Systems, benannt nach `--host-label` oder seinem Hostnamen (`uname -n`); gibt es den Namen beim Kunden schon, hängt die Plattform eine Nummer an (`web-01-2`) und übernimmt nie einen vorhandenen Host. Hat der Server schon eine Kennung, bleibt sie, und der Schlüssel wird nicht eingelöst; ein zweiter Lauf von Ansible oder cloud-init legt also keinen zweiten Host an. Bei der Einlösung gehen Schlüssel und Name hinaus, ohne `--host-label` also der Hostname; derselbe Name steht danach als `host_label` in jedem Umschlag. Wer den Hostnamen nicht übertragen will, gibt `--host-label NAME` an (im Befehl der Plattform vor `--key-file`, in Ansible `secmon_host_label`, in cloud-init im Aufruf von `install.sh`). Bei einer Zeitüberschreitung (60 Sekunden) und bei den Antworten 408, 429, 500, 502, 503 und 504 wiederholt `install.sh` die Einlösung bis zu achtmal (`curl --retry 8`: neue Versuche beginnen nur innerhalb von 15 Minuten, jeder läuft höchstens 60 Sekunden), bei 429 und 503 nach der genannten Wartezeit. Antwortet die Plattform selbst mit 429, 500 oder 503, hat sie nichts eingelöst. Geht dagegen die Antwort nach dem Einlösen verloren (Zeitüberschreitung, oder 502 und 504 eines Proxys vor der Plattform), löst die Wiederholung den Schlüssel noch einmal ein: Es entsteht ein weiterer Host, und ein weiterer der Plätze des Schlüssels ist belegt, höchstens acht zusätzlich. Ein solcher Host bekommt keinen Prüfwert, seine Einrichtung verfällt nach 24 Stunden, und die Plattform legt ihn still.
+
+Der Befehl, den die Plattform mit dem Schlüssel zeigt, enthält den Schlüssel nicht: Nach den Prüfungen fragt er nach ihm (ohne Anzeige), legt ihn in eine Datei im eben angelegten Verzeichnis, die nur die Person lesen darf, ruft `install.sh --key-file` mit sudo auf und löscht die Datei danach. So steht der Schlüssel weder in der Shell-Historie noch in den Argumenten eines Prozesses noch im Eingabeprotokoll von sudo.
+
+Jeder Server zeigt am Ende seinen **Prüfwert**. Erst wenn er in der Plattform eingetragen ist (Liste „Warten auf den Prüfwert“, je Server eine Zeile), zählt seine Bestandsaufnahme. Ohne ihn verfällt die Einrichtung nach 24 Stunden: Die Kennung wird gesperrt, und die Plattform legt den Host still, den der Schlüssel angelegt hat; ebenso nach einem Widerspruch. Hat inzwischen etwas anderes den Host erfasst oder hat ihn jemand in der Plattform bearbeitet, bleibt er. Der stillgelegte Host bleibt in der Plattform mit Grund sichtbar und zählt nirgends mehr.
+
+**Nach einem Verfall neu einrichten:** Ein erneuter Lauf mit Schlüssel löst ihn nicht ein, solange die gesperrte Kennung auf dem Server liegt; der erste Lauf des Collectors nach dem Senden (`j` oder `--yes`) scheitert dann, und `install.sh` sagt: „die Kennung dieses Servers gilt nicht mehr“. Dann `sudo rm /etc/inventory-collector/token` und denselben Befehl mit einem gültigen Schlüssel erneut ausführen; der Server wird ein neuer Host (mit Nummer, falls der stillgelegte noch so heißt).
+
+Vorlagen:
+
+- `deploy/ansible/roles/inventory_collector`: dieselben Prüfungen wie der Befehl der Plattform (Signatur, Liste, `install.sh`), dann `install.sh --key-stdin --yes` mit dem Schlüssel auf der Standardeingabe (`no_log`), der Prüfwert je Server als Meldung. Scheitert `install.sh`, meldet die Rolle seine letzten Zeilen (sie tragen den Schlüssel nicht). Hat der Server schon eine Kennung, startet die Rolle einen Lauf des Collectors und meldet eine gesperrte Kennung mit dem Weg zurück. Eine leere Kennungsdatei gilt als keine Kennung: Die Rolle richtet ein. Ohne `secmon_allowed_signers` bricht sie ab, außer mit `secmon_unsigned_release: true` für eine Version, die nicht signiert ist. Der Name des Servers ist `secmon_host_label`, sonst sein Hostname. Den Schlüssel in Ansible Vault ablegen; Beispiel `deploy/ansible/site.example.yml`.
+- `deploy/cloud-init/user-data.example.yaml`: der Schlüssel in `/run` (Arbeitsspeicher), `install.sh --key-file`, danach gelöscht. In den Benutzerdaten der Cloud bleibt er lesbar (Metadatendienst und `/var/lib/cloud`); den Schlüssel nach dem Ausrollen widerrufen.
+
+Die Werte (Adresse, Version, Prüfsumme von `SHA256SUMS`, Schlüsselzeile) stehen im Befehl, den die Plattform mit dem Schlüssel zeigt.
+
 ### Konfiguration
 
 Eine JSON-Datei, Standardpfad `/etc/inventory-collector/config.json`. Unbekannte Einträge sind ein Fehler.
@@ -253,7 +271,7 @@ Eine JSON-Datei, Standardpfad `/etc/inventory-collector/config.json`. Unbekannte
 | :-- | :-- |
 | `platform_url` | Adresse der Ingest-Schnittstelle, nur `https` |
 | `token_file` | Datei mit der Kennung des Hosts; darf für andere nicht zugänglich sein |
-| `host_label` | frei gewählte Bezeichnung des Hosts in der Plattform |
+| `host_label` | Bezeichnung, die in jedem Umschlag mitgeht; `install.sh` schreibt bei der ersten Einrichtung `--host-label`, sonst `server` (Einmal-Code) oder den Hostnamen (Einrichtungsschlüssel). Der Name des Hosts in der Plattform kommt aus der Einlösung, nicht von hier |
 | `ca_file` | optional: Zertifikat einer eigenen Zertifizierungsstelle; dann wird nur dieser vertraut |
 | `applications[]` | je Anwendung `service` (Name), `environment` (`production`, `staging`, `qa`, `development`), `kind` (Liste aus `composer`, `npm`, `pnpm`; `npm` und `pnpm` nicht zusammen in einer Anwendung), `path` (Verzeichnis mit den Lockfiles) und `system` (Kennung des Systems in der Plattform) |
 | `product_rules[]` | je Fremdprodukt `name`, `file` (die Versionsdatei des Produkts, keine Konfigurationsdatei) und `pattern` (regulärer Ausdruck mit genau einer Gruppe für die Version); optional `cpe_vendor` und `cpe_product` |
@@ -360,14 +378,14 @@ So vergleichen Sie, was ein Server lädt, mit dem, was dieser Quelltext ergibt:
 
    ```sh
    mkdir -p vergleich && cd vergleich
-   curl -fsS --proto '=https' -O https://ingest.logic-joe.com/collector/0.4.0/SHA256SUMS
+   curl -fsS --proto '=https' -O https://ingest.logic-joe.com/collector/0.4.2/SHA256SUMS
    cmp SHA256SUMS ../dist/SHA256SUMS && echo "Der Dienst liefert genau diesen Bau."
    ```
 
    Bei einer signierten Version zusätzlich die Signatur laden und prüfen, mit der Zeile aus Ihrer Kundenunterlage in `allowed_signers`:
 
    ```sh
-   curl -fsS --proto '=https' -O https://ingest.logic-joe.com/collector/0.4.0/SHA256SUMS.sig
+   curl -fsS --proto '=https' -O https://ingest.logic-joe.com/collector/0.4.2/SHA256SUMS.sig
    ssh-keygen -Y verify -f allowed_signers -I collector-release -n secmon-collector-release -s SHA256SUMS.sig < SHA256SUMS
    ```
 

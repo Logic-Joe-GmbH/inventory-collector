@@ -6,6 +6,8 @@
 #
 #   printf '%s\n' CODE | sudo sh install.sh --platform URL --sums-sha256 HASH \
 #     --allowed-signers allowed_signers --host ID --code-stdin
+#   printf '%s\n' SCHLÜSSEL | sudo sh install.sh --platform URL --sums-sha256 HASH \
+#     --allowed-signers allowed_signers --key-stdin [--host-label NAME] [--yes]
 #   sudo sh install.sh --platform URL --sums-sha256 HASH --allowed-signers allowed_signers [--yes]
 #                                                                        (Aktualisieren)
 #
@@ -19,13 +21,18 @@
 #   --host ID           Host in der Plattform, für den der Einmal-Code gilt
 #   --code-stdin        Einmal-Code der Plattform von der Standardeingabe lesen; das Skript
 #                       tauscht ihn gegen die Kennung des Hosts. Ohne Code bleibt die vorhandene.
+#   --key-stdin         Einrichtungsschlüssel eines Systems von der Standardeingabe lesen (für
+#                       viele Server, ohne --host): Der Server wird ein neuer Host des Systems,
+#                       benannt nach --host-label oder seinem Hostnamen. Hat der Server schon
+#                       eine Kennung, bleibt sie, und der Schlüssel wird nicht eingelöst.
+#   --key-file DATEI    wie --key-stdin, der Schlüssel aus einer Datei (Ansible, cloud-init)
 #   --token-file DATEI  statt des Codes: Kennung aus einer Datei
 #   --host-label NAME   Bezeichnung des Hosts (nur bei der ersten Einrichtung)
 #   --allow-downgrade   auch eine ältere Version als die installierte einrichten
 #   --yes               ohne Rückfrage senden und den täglichen Lauf einschalten
 #
-# Weder Code noch Kennung stehen auf der Kommandozeile oder in einer Ausgabe. Installiert wird
-# nur der Collector. Ein zweiter Aufruf aktualisiert; entfernen mit uninstall.sh.
+# Weder Code, Schlüssel noch Kennung stehen auf der Kommandozeile oder in einer Ausgabe.
+# Installiert wird nur der Collector. Ein zweiter Aufruf aktualisiert; entfernen mit uninstall.sh.
 set -eu
 umask 077
 
@@ -42,6 +49,17 @@ NL='
 '
 
 say() { printf '%s\n' "$*"; }
+# Nur nach dem Einlösen eines Codes in diesem Aufruf.
+show_check_value() {
+  [ -n "${check_value:-}" ] || return 0
+  say ""
+  say "Prüfwert: $check_value"
+  if [ "${via_key:-no}" = yes ]; then
+    say "Eingerichtet mit einem Einrichtungsschlüssel: den Prüfwert in der Plattform unter „Warten auf den Prüfwert“ eintragen (Kundenportal: Server). Ohne ihn zählt kein Bestand; nach 24 Stunden verfällt die Einrichtung."
+  else
+    say "Über einen Einrichtungslink: auf der Seite des Links eintragen; im Kundenportal: im Dialog der Einrichtung."
+  fi
+}
 fail() { printf 'Abbruch: %s\n' "$*" >&2; exit 1; }
 tty_ok() { (true < /dev/tty) 2>/dev/null; }
 # Ein Wert passt nur als Ganzes, in einer Zeile.
@@ -74,15 +92,16 @@ older() {
 
 # --- 1. Angaben prüfen; noch wird nichts verändert ---------------------------------------
 platform='' sums='' host='' code='' token_file='' label='' yes=no from_stdin=no
-signers='' downgrade=no
+signers='' downgrade=no key='' key_stdin=no key_file=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --yes) yes=yes; shift; continue ;;
     --code-stdin) from_stdin=yes; shift; continue ;;
+    --key-stdin) key_stdin=yes; shift; continue ;;
     --allow-downgrade) downgrade=yes; shift; continue ;;
-    --platform | --sums-sha256 | --host | --token-file | --host-label | --allowed-signers)
+    --platform | --sums-sha256 | --host | --token-file | --host-label | --allowed-signers | --key-file)
       [ $# -ge 2 ] || fail "$1 braucht einen Wert" ;;
-    *) fail "unbekannte Angabe: $1 (Code und Kennung gehören nie auf die Kommandozeile)" ;;
+    *) fail "unbekannte Angabe: $1 (Code, Schlüssel und Kennung gehören nie auf die Kommandozeile)" ;;
   esac
   case "$1" in
     --platform) platform=${2%/} ;;
@@ -91,12 +110,31 @@ while [ $# -gt 0 ]; do
     --token-file) token_file=$2 ;;
     --host-label) label=$2 ;;
     --allowed-signers) signers=$2 ;;
+    --key-file) key_file=$2 ;;
   esac
   shift 2
 done
 if [ "$from_stdin" = yes ]; then
   IFS= read -r code || [ -n "$code" ] || fail "kein Einmal-Code auf der Standardeingabe"
   code=$(printf '%s' "$code" | tr -d '\r ')
+fi
+# Ein Einrichtungsschlüssel: nie neben einem Code, einem Host oder einer Kennung.
+if [ "$key_stdin" = yes ] || [ -n "$key_file" ]; then
+  [ "$from_stdin$host$token_file" = no ] \
+    || fail "der Einrichtungsschlüssel steht allein: ohne --code-stdin, --host und --token-file"
+  [ "$key_stdin" = no ] || [ -z "$key_file" ] || fail "--key-stdin oder --key-file, nicht beides"
+  if [ "$key_stdin" = yes ]; then
+    IFS= read -r key || [ -n "$key" ] || fail "kein Einrichtungsschlüssel auf der Standardeingabe"
+  else
+    [ -f "$key_file" ] && [ -r "$key_file" ] || fail "--key-file: $key_file lässt sich nicht lesen"
+    IFS= read -r key < "$key_file" || [ -n "$key" ] || fail "$key_file ist leer"
+  fi
+  key=$(printf '%s' "$key" | tr -d '\r ')
+  matches "$key" '^smk_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$' || fail "kein Einrichtungsschlüssel der Plattform erhalten"
+  # Der Name des Servers in der Plattform: --host-label, sonst sein Hostname.
+  [ -n "$label" ] || label=$(uname -n)
+  matches "$label" '^[A-Za-z0-9._-][A-Za-z0-9 ._-]{0,62}$' \
+    || fail "der Hostname taugt nicht als Name in der Plattform; --host-label NAME angeben (1 bis 63 Zeichen aus Buchstaben, Ziffern, Leerzeichen, Punkt, Unterstrich, Bindestrich)"
 fi
 matches "$platform" '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$' \
   || fail "--platform muss eine https-Adresse ohne Pfad sein"
@@ -121,7 +159,7 @@ case "$(uname -m)" in
   aarch64 | arm64) arch=arm64 ;;
   *) fail "Prozessor $(uname -m) wird nicht unterstützt (amd64, arm64)" ;;
 esac
-[ -n "$code" ] || [ -n "$token_file" ] || [ -s "$ETC/token" ] \
+[ -n "$code" ] || [ -n "$key" ] || [ -n "$token_file" ] || [ -s "$ETC/token" ] \
   || fail "dieser Server hat noch keine Kennung: in der Plattform am Host „Erfassung einrichten“ wählen und den Befehl von dort ausführen"
 if [ -n "$signers" ]; then
   command -v ssh-keygen >/dev/null \
@@ -214,7 +252,7 @@ else
 fi
 
 # --- 4. Kennung: Einmal-Code einlösen und sofort ablegen ------------------------------------
-token=''
+token='' via_key=no key_kept=no
 if [ -n "$code" ]; then
   # Liegt schon eine Kennung da (zum Beispiel ein zweiter Aufruf desselben Befehls nach einem
   # Abbruch), führt „Collector aktualisieren“ weiter; ein neuer Code sperrte sie.
@@ -230,12 +268,40 @@ if [ -n "$code" ]; then
       "$platform/v1/enrollments") \
     || fail "$refused"
   code=''
+elif [ -n "$key" ] && [ -s "$ETC/token" ]; then
+  # Ein zweiter Lauf (Ansible, cloud-init nach einem Neustart): Der Server hat schon seine
+  # Kennung, ein weiterer Host entstünde nur doppelt. Der Schlüssel bleibt ungenutzt. Gilt die
+  # Kennung nicht mehr (verfallen, widersprochen), sagt das der erste Lauf unten.
+  key=''
+  key_kept=yes
+  say "Kennung vorhanden: /token bleibt, der Einrichtungsschlüssel wird nicht eingelöst."
+elif [ -n "$key" ]; then
+  # Der Schlüssel gegen eine Kennung für einen neuen Host des Systems, benannt nach $label;
+  # ein Name, den es beim Kunden schon gibt, bekommt eine Nummer. Über die Standardeingabe von
+  # curl, nicht als Argument. Viele Server zugleich: Antwortet die Plattform 429 oder 503,
+  # wiederholt curl nach ihrer Wartezeit (Retry-After).
+  token=$(printf '{"key":"%s","label":"%s"}' "$key" "$label" \
+    | curl --proto '=https' --tlsv1.2 --fail --silent --max-redirs 0 --connect-timeout 20 \
+      --max-time 60 --retry 8 --retry-max-time 900 \
+      --header 'content-type: application/json' --data-binary @- \
+      "$platform/v1/enrollments") \
+    || fail "der Einrichtungsschlüssel wurde nicht angenommen (abgelaufen, widerrufen oder aufgebraucht); in der Plattform einen neuen erzeugen"
+  key=''
+  via_key=yes
 elif [ -n "$token_file" ]; then
   IFS= read -r token < "$token_file" || [ -n "$token" ] || fail "$token_file ist leer"
 fi
+check_value=''
 if [ -n "$token" ]; then
   matches "$token" '^smi_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$' || fail "keine Kennung der Plattform erhalten"
   printf '%s\n' "$token" > "$ETC/token.new"
+  # Prüfwert der Einrichtung: acht Zeichen aus der Kennung, die nur dieser Server und die
+  # Plattform kennen; bei einer Einrichtung über einen Einrichtungslink auf dessen Seite
+  # einzutragen. SHA-256 über ein festes Präfix und die SHA-256 der Kennung.
+  sum=$(printf '%s' "$token" | sha256sum | cut -d ' ' -f 1)
+  sum=$(printf 'secmon-check-value:%s' "$sum" | sha256sum | cut -c 1-8 | tr 'abcdef' 'ABCDEF')
+  check_value="$(printf '%s' "$sum" | cut -c 1-4)-$(printf '%s' "$sum" | cut -c 5-8)"
+  sum=''
   token=''
   chown inventory-collector:inventory-collector "$ETC/token.new"
   chmod 0600 "$ETC/token.new"
@@ -319,13 +385,20 @@ fi
 if [ "$send" = no ]; then
   say "Nichts gesendet. Später einschalten mit:"
   say "  sudo systemctl enable --now inventory-collector.timer && sudo systemctl start inventory-collector.service"
+  show_check_value
   exit 0
 fi
 systemctl enable --now inventory-collector.timer
 if ! systemctl start inventory-collector.service; then
   journalctl --unit inventory-collector.service --lines 20 --no-pager --output cat >&2 || true
+  # Mit einem Einrichtungsschlüssel und einer Kennung, die die Plattform nicht mehr annimmt:
+  # Die Einrichtung dieses Servers ist verfallen oder widersprochen. Ohne Geheimnis gesagt.
+  if [ "$key_kept" = yes ] && tail -n 1 /var/log/inventory-collector/collector.log 2>/dev/null | grep -q unauthorized; then
+    fail "die Kennung dieses Servers gilt nicht mehr (Einrichtung ohne Prüfwert verfallen oder widersprochen); der Einrichtungsschlüssel wurde nicht eingelöst. Neu einrichten: sudo rm $ETC/token, dann diesen Befehl erneut ausführen (mit einem gültigen Schlüssel)"
+  fi
   fail "der erste Lauf ist gescheitert (siehe oben; Anleitung: Fehlersuche)"
 fi
 say "Gesendet. Protokoll des Collectors:"
 tail -n 2 /var/log/inventory-collector/collector.log | sed 's/^/  /'
 say "Der Dienst läuft ab jetzt täglich. In der Plattform zeigt der Host „verbunden“, sobald die Bestandsaufnahme verarbeitet ist."
+show_check_value

@@ -1,0 +1,136 @@
+---
+# Richtet den Inventory Collector mit einem Einrichtungsschlüssel ein: dieselben
+# Prüfungen wie der Befehl der Plattform, dann install.sh mit dem Schlüssel auf der
+# Standardeingabe. Läuft die Rolle erneut, bleibt die Kennung des Servers und der Schlüssel
+# wird nicht noch einmal eingelöst. Braucht become: true.
+
+- name: Angaben der Einrichtung prüfen
+  ansible.builtin.assert:
+    that:
+      - secmon_platform_url is match('^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$')
+      - secmon_collector_version is match('^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-[0-9A-Za-z.]{1,32})?$')
+      - secmon_sums_sha256 is match('^[0-9a-f]{64}$')
+      - secmon_host_label == '' or secmon_host_label is match('^[A-Za-z0-9._-][A-Za-z0-9 ._-]{0,62}$')
+    quiet: true
+
+- name: Ohne Schlüsselzeile nur ausdrücklich ohne Signatur
+  ansible.builtin.assert:
+    that:
+      - secmon_allowed_signers | length > 0 or secmon_unsigned_release | bool
+    fail_msg: >-
+      secmon_allowed_signers fehlt: Ohne die Zeile des Veröffentlichungsschlüssels prüft die
+      Rolle keine Signatur. Die Zeile aus dem Befehl der Plattform eintragen; nur für eine
+      Version, die nicht signiert ist, secmon_unsigned_release: true setzen.
+    quiet: true
+
+- name: Kennung des Servers vorhanden?
+  ansible.builtin.stat:
+    path: /etc/inventory-collector/token
+  register: secmon_token
+
+- name: Hat der Server schon eine Kennung, gilt sie noch?
+  when: secmon_token.stat.exists and secmon_token.stat.size > 0
+  block:
+    - name: Ein Lauf des Collectors
+      ansible.builtin.command: systemctl start inventory-collector.service
+      register: secmon_run
+      failed_when: false
+      changed_when: false
+
+    - name: Letzte Zeile seines Protokolls (ohne Kennung und Schlüssel)
+      ansible.builtin.command: tail -n 1 /var/log/inventory-collector/collector.log
+      register: secmon_log
+      failed_when: false
+      changed_when: false
+      when: secmon_run.rc != 0
+
+    - name: Gilt die Kennung nicht mehr, sagen was zu tun ist
+      ansible.builtin.fail:
+        msg: >-
+          {{ inventory_hostname }}: Die Kennung des Servers gilt nicht mehr (Einrichtung ohne
+          Prüfwert verfallen oder widersprochen). Neu einrichten: /etc/inventory-collector/token
+          entfernen und die Rolle mit einem gültigen Schlüssel erneut ausführen.
+      when: secmon_run.rc != 0 and 'unauthorized' in (secmon_log.stdout | default(''))
+
+    - name: Sonst gescheiterter Lauf
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }}: der Lauf des Collectors ist gescheitert: {{ secmon_log.stdout | default('') }}"
+      when: secmon_run.rc != 0 and 'unauthorized' not in (secmon_log.stdout | default(''))
+
+- name: Einrichten, wenn der Server noch keine Kennung hat
+  when: not secmon_token.stat.exists or secmon_token.stat.size == 0
+  block:
+    - name: Einrichtungsschlüssel vorhanden
+      ansible.builtin.assert:
+        that:
+          - secmon_setup_key is match('^smk_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$')
+        quiet: true
+      no_log: true
+
+    - name: Leeres Arbeitsverzeichnis
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: secmon
+      register: secmon_work
+
+    - name: SHA256SUMS, Signatur und install.sh laden
+      ansible.builtin.get_url:
+        url: "{{ secmon_platform_url }}/collector/{{ secmon_collector_version }}/{{ item }}"
+        dest: "{{ secmon_work.path }}/{{ item }}"
+        mode: "0644"
+      loop: "{{ ['SHA256SUMS', 'install.sh'] + (['SHA256SUMS.sig'] if secmon_allowed_signers else []) }}"
+
+    - name: Schlüsselzeile der Veröffentlichung ablegen
+      ansible.builtin.copy:
+        content: "{{ secmon_allowed_signers }}\n"
+        dest: "{{ secmon_work.path }}/allowed_signers"
+        mode: "0644"
+      when: secmon_allowed_signers | length > 0
+
+    - name: Signatur von SHA256SUMS prüfen
+      ansible.builtin.shell:
+        cmd: >-
+          ssh-keygen -Y verify -f allowed_signers -I collector-release
+          -n secmon-collector-release -s SHA256SUMS.sig < SHA256SUMS
+        chdir: "{{ secmon_work.path }}"
+      changed_when: false
+      when: secmon_allowed_signers | length > 0
+
+    - name: SHA256SUMS ist die Liste, die die Plattform nennt, und install.sh steht darin
+      ansible.builtin.shell:
+        cmd: >-
+          echo "{{ secmon_sums_sha256 }}  SHA256SUMS" | sha256sum -c - &&
+          grep -E '^[0-9a-f]{64}  install\.sh$' SHA256SUMS | sha256sum -c -
+        chdir: "{{ secmon_work.path }}"
+      changed_when: false
+
+    - name: install.sh mit dem Schlüssel auf der Standardeingabe
+      ansible.builtin.command:
+        argv: >-
+          {{ ['sh', 'install.sh', '--platform', secmon_platform_url,
+              '--sums-sha256', secmon_sums_sha256, '--key-stdin', '--yes']
+             + (['--allowed-signers', 'allowed_signers'] if secmon_allowed_signers else [])
+             + (['--host-label', secmon_host_label] if secmon_host_label else []) }}
+        chdir: "{{ secmon_work.path }}"
+        stdin: "{{ secmon_setup_key }}"
+      # Der Schlüssel steht in den Argumenten des Moduls; nichts davon ins Protokoll. Ein Fehler
+      # wird in der nächsten Aufgabe gemeldet, aus der Ausgabe von install.sh allein.
+      no_log: true
+      failed_when: false
+      register: secmon_install
+
+    - name: Scheitert die Einrichtung, sagen warum (die Ausgabe trägt den Schlüssel nicht)
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }}: {{ (secmon_install.stderr_lines | default([]))[-3:] | join(' ') }}"
+      when: secmon_install.rc is defined and secmon_install.rc != 0
+
+    - name: Prüfwert des Servers (in der Plattform unter „Warten auf den Prüfwert“ eintragen)
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: {{ secmon_install.stdout_lines | select('match', '^Prüfwert: ') | first | default('kein Prüfwert') }}"
+
+  always:
+    - name: Arbeitsverzeichnis entfernen
+      ansible.builtin.file:
+        path: "{{ secmon_work.path }}"
+        state: absent
+      when: secmon_work.path is defined

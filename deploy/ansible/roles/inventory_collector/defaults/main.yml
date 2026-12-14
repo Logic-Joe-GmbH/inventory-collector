@@ -1,0 +1,17 @@
+---
+# Werte aus dem Dialog „Einrichtungsschlüssel erzeugen“ der Plattform. Den Befehl, den er zeigt,
+# lesen: --platform, --sums-sha256, die Zeile von allowed_signers und die Version im Pfad der
+# Downloads (…/collector/VERSION/…).
+secmon_platform_url: ""
+secmon_collector_version: ""
+secmon_sums_sha256: ""
+# Zeile des Veröffentlichungsschlüssels; leer nur für eine Version, die nicht signiert ist, und
+# dann nur mit secmon_unsigned_release: true (sonst bricht die Rolle ab).
+secmon_allowed_signers: ""
+secmon_unsigned_release: false
+# Der Einrichtungsschlüssel selbst: nur aus Ansible Vault oder einer Umgebungsvariablen, nie
+# im Klartext im Repository. Gilt höchstens 24 Stunden und für höchstens 20 Server.
+secmon_setup_key: ""
+# Name des Servers in der Plattform und host_label jeder Meldung; leer: sein Hostname
+# (uname -n), der dann übertragen wird.
+secmon_host_label: ""

@@ -1,0 +1,39 @@
+#cloud-config
+# Beispiel: ein neuer Server richtet sich beim ersten Start mit einem Einrichtungsschlüssel ein.
+# Die Werte P, V, S und die Schlüsselzeile stehen im Befehl der Plattform; smk_… ersetzt der
+# Einrichtungsschlüssel aus dem Dialog. Der Server heißt in der Plattform wie sein Hostname, und
+# der Name geht in jeder Meldung mit; ein anderer Name: --host-label NAME im Aufruf von
+# install.sh. Der Schlüssel liegt nur in /run (Arbeitsspeicher) und wird nach dem Lauf
+# gelöscht; in den Benutzerdaten der Cloud bleibt er aber lesbar (Metadatendienst,
+# /var/lib/cloud): den Schlüssel nach dem Ausrollen in der Plattform widerrufen. Er gilt
+# höchstens 24 Stunden und für 20 Server.
+# Den Prüfwert zeigt /var/log/cloud-init-output.log; er wird in der Plattform eingetragen.
+write_files:
+  - path: /run/secmon/setup-key
+    owner: root:root
+    permissions: "0600"
+    content: |
+      smk_…
+  - path: /run/secmon/allowed_signers
+    owner: root:root
+    permissions: "0644"
+    content: |
+      collector-release namespaces="secmon-collector-release" ssh-ed25519 AAAA…
+runcmd:
+  - - sh
+    - -c
+    - |
+      set -eu
+      trap 'rm -f /run/secmon/setup-key' EXIT
+      P=https://ingest.example.com
+      V=0.4.2
+      S=0000000000000000000000000000000000000000000000000000000000000000
+      cd /run/secmon
+      curl -fsS --fail-early --proto '=https' --max-redirs 0 \
+        -O "$P/collector/$V/SHA256SUMS" -O "$P/collector/$V/SHA256SUMS.sig" -O "$P/collector/$V/install.sh"
+      ssh-keygen -Y verify -f allowed_signers -I collector-release -n secmon-collector-release \
+        -s SHA256SUMS.sig < SHA256SUMS
+      echo "$S  SHA256SUMS" | sha256sum -c -
+      grep -E '^[0-9a-f]{64}  install\.sh$' SHA256SUMS | sha256sum -c -
+      sh install.sh --platform "$P" --sums-sha256 "$S" --allowed-signers allowed_signers \
+        --key-file /run/secmon/setup-key --yes

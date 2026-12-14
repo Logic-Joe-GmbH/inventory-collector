@@ -1,0 +1,18 @@
+---
+# Beispiel: viele Server eines Systems mit einem Einrichtungsschlüssel einrichten.
+#   ansible-playbook -i inventory.ini site.example.yml --ask-vault-pass
+# Den Schlüssel in eine verschlüsselte Datei legen (ansible-vault create secmon.vault.yml,
+# Inhalt: secmon_setup_key: "smk_…"); die übrigen Werte aus dem Befehl der Plattform.
+- name: Inventory Collector
+  hosts: fleet
+  become: true
+  serial: 10
+  vars_files:
+    - secmon.vault.yml
+  vars:
+    secmon_platform_url: "https://ingest.example.com"
+    secmon_collector_version: "0.4.2"
+    secmon_sums_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+    secmon_allowed_signers: 'collector-release namespaces="secmon-collector-release" ssh-ed25519 AAAA…'
+  roles:
+    - inventory_collector

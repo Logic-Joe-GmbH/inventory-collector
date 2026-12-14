@@ -1,8 +1,9 @@
 # Release keys of the Inventory Collector, in the format of `ssh-keygen -Y verify -f`.
 #
-# One line per key, exactly in this form and without a comment at its end:
+# One line per key, exactly in one of these forms and without a comment at its end (a key in a
+# file, a key on a security key):
+#   collector-release namespaces="secmon-collector-release" ssh-ed25519 AAAA...
 #   collector-release namespaces="secmon-collector-release" sk-ssh-ed25519@openssh.com AAAA...
 #
-# PLACEHOLDER: no key is published yet. As long as no such line stands here, no signature is
-# valid, and the releases are not signed (the platform says "release not signed").
+collector-release namespaces="secmon-collector-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ92xRdFZpHQ7hI9NWJt2R0OZotddmCABfPq7IfQ/GVU
 # The same lines stand in README.md and in docs/index.html; the tests compare them.
