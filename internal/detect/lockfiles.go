@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/logic-joe-gmbh/inventory-collector/internal/bom"
+	"github.com/logic-joe-gmbh/inventory-collector/internal/cms"
 	"github.com/logic-joe-gmbh/inventory-collector/internal/fsaccess"
 )
 
@@ -36,8 +37,13 @@ type dependency struct {
 	// Unresolved: the package comes from a branch, a repository or an address,
 	// not from a registry. Its version is not a release; the package URL has none.
 	Unresolved bool
-	// InstanceKey tells several installations of one package apart; see instanceKeys.
+	// Local place until keyed by discovery. Duplicate requires a distinct BOM reference.
 	InstanceKey string
+	Duplicate   bool
+	// Of Composer: the type of the package unless it is library (the default), extra.installer-name
+	// and extra.shopware-plugin-class, each only in its form. The platform tells extensions and
+	// cores of a CMS by them.
+	ComposerType, InstallerName, PluginClass string
 }
 
 type lockResult struct {
@@ -45,6 +51,7 @@ type lockResult struct {
 	Dependencies []dependency
 	// DirectKnown: the lockfile tells direct from transitive dependencies.
 	DirectKnown bool
+	Skipped     int
 }
 
 type lockError string
@@ -54,7 +61,7 @@ func (e lockError) Error() string { return string(e) }
 func failed(status string) lockResult { return lockResult{Status: status} }
 
 // readLockfile reads the one lockfile of a kind. Errors never carry content of the file.
-func readLockfile(files fsaccess.FS, kind, path string) lockResult {
+func readLockfile(files fsaccess.FS, kind, path string, separate bool) lockResult {
 	data, err := fsaccess.ReadLimited(files, path, maxLockfileBytes)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -69,13 +76,13 @@ func readLockfile(files fsaccess.FS, kind, path string) lockResult {
 	case "composer":
 		result = parseComposerLock(data)
 	case "npm":
-		result = parseNpmLock(data)
+		result = npmLock(data, separate)
 	case "pnpm":
-		result = parsePnpmLock(data)
+		result = pnpmLock(data, separate)
 	default:
 		return failed(lockUnsupported)
 	}
-	if result.Status != lockRead {
+	if result.Status != lockRead && result.Status != StatusPartial {
 		return failed(result.Status)
 	}
 	if len(result.Dependencies) > maxLockfileEntries {
@@ -86,6 +93,46 @@ func readLockfile(files fsaccess.FS, kind, path string) lockResult {
 			len(dep.Purl) > bom.MaxPurl || len(dep.InstanceKey) > bom.MaxText || bom.Text(dep.InstanceKey) != dep.InstanceKey {
 			return failed(lockInvalid)
 		}
+	}
+	return result
+}
+
+// Key every non-default location before building references or direct edges.
+// Even one ambiguous installation prevents a complete target.
+func keyInstallations(result lockResult, kind string, derive func(string, string) (string, error)) lockResult {
+	counts := map[string]int{}
+	seen := map[string]bool{}
+	retained := make([]dependency, 0, len(result.Dependencies))
+	for _, dep := range result.Dependencies {
+		if dep.InstanceKey != "" {
+			if derive == nil {
+				// A direct reader cannot derive keys. Leave out only this
+				// installation, before forming references and direct edges.
+				result.Skipped++
+				continue
+			}
+			key, err := derive(kind, dep.InstanceKey)
+			if err != nil || key == "" {
+				return failed(lockInvalid)
+			}
+			dep.InstanceKey = key
+		}
+		id := dep.Name + "\x00" + dep.InstanceKey
+		if seen[id] {
+			return failed(lockInvalid)
+		}
+		seen[id] = true
+		counts[dep.Name+"@"+dep.Version]++
+		retained = append(retained, dep)
+	}
+	result.Dependencies = retained
+	if result.Skipped > 0 {
+		result.Status = StatusPartial
+		result.DirectKnown = len(retained) > 0
+	}
+	for i := range result.Dependencies {
+		dep := &result.Dependencies[i]
+		dep.Duplicate = dep.InstanceKey != "" && counts[dep.Name+"@"+dep.Version] > 1
 	}
 	return result
 }
@@ -108,23 +155,50 @@ var (
 	composerBranch = regexp.MustCompile(`(?i)^dev-|-dev$`)
 )
 
+var (
+	composerType = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	pluginClass  = regexp.MustCompile(`^\\?[A-Za-z_][A-Za-z0-9_]*(\\[A-Za-z_][A-Za-z0-9_]*)*$`)
+)
+
+type composerPackage struct {
+	Name    string          `json:"name"`
+	Version string          `json:"version"`
+	Type    json.RawMessage `json:"type"`
+	Extra   json.RawMessage `json:"extra"`
+}
+
+// composerFacts: the type, installer-name and shopware-plugin-class of a package, each only in
+// its form; anything else is left out, never the whole lockfile.
+func composerFacts(entry composerPackage) (kind, installer, class string) {
+	var text string
+	if json.Unmarshal(entry.Type, &text) == nil && text != "library" && composerType.MatchString(text) {
+		kind = text
+	}
+	var extra map[string]json.RawMessage
+	if json.Unmarshal(entry.Extra, &extra) != nil {
+		return kind, "", ""
+	}
+	if json.Unmarshal(extra["installer-name"], &text) == nil && cms.NamePattern.MatchString(text) {
+		installer = text
+	}
+	if json.Unmarshal(extra["shopware-plugin-class"], &text) == nil && len(text) <= 200 && pluginClass.MatchString(text) {
+		class = text
+	}
+	return kind, installer, class
+}
+
 func parseComposerLock(data []byte) lockResult {
 	var lock struct {
-		Packages *[]struct {
-			Name    string `json:"name"`
-			Version string `json:"version"`
-		} `json:"packages"`
-		PackagesDev []struct {
-			Name    string `json:"name"`
-			Version string `json:"version"`
-		} `json:"packages-dev"`
+		Packages    *[]composerPackage `json:"packages"`
+		PackagesDev []composerPackage  `json:"packages-dev"`
 	}
 	if json.Unmarshal(data, &lock) != nil || lock.Packages == nil {
 		return failed(lockInvalid)
 	}
 	result := lockResult{Status: lockRead}
 	seen := map[string]bool{}
-	add := func(rawName, rawVersion, scope string) bool {
+	add := func(entry composerPackage, scope string) bool {
+		rawName, rawVersion := entry.Name, entry.Version
 		name := strings.ToLower(rawName)
 		if !composerName.MatchString(name) || rawVersion == "" || seen[name] {
 			return false
@@ -136,6 +210,7 @@ func parseComposerLock(data []byte) lockResult {
 			version = version[1:]
 		}
 		dep := dependency{Name: rawName, Version: version, Scope: scope}
+		dep.ComposerType, dep.InstallerName, dep.PluginClass = composerFacts(entry)
 		vendor, project, _ := strings.Cut(name, "/")
 		if composerBranch.MatchString(version) {
 			// A branch names a moving state, not a release: the package URL carries
@@ -149,12 +224,12 @@ func parseComposerLock(data []byte) lockResult {
 		return true
 	}
 	for _, entry := range *lock.Packages {
-		if !add(entry.Name, entry.Version, "runtime") {
+		if !add(entry, "runtime") {
 			return failed(lockInvalid)
 		}
 	}
 	for _, entry := range lock.PackagesDev {
-		if !add(entry.Name, entry.Version, "development") {
+		if !add(entry, "development") {
 			return failed(lockInvalid)
 		}
 	}
@@ -211,6 +286,10 @@ func shorterChain(a, b []string) bool {
 }
 
 func parseNpmLock(data []byte) lockResult {
+	return npmLock(data, false)
+}
+
+func npmLock(data []byte, separate bool) lockResult {
 	var lock struct {
 		LockfileVersion int                 `json:"lockfileVersion"`
 		Packages        map[string]npmEntry `json:"packages"`
@@ -265,10 +344,8 @@ func parseNpmLock(data []byte) lockResult {
 		}
 	}
 
-	// The platform's importer has one component per installation. A CycloneDX
-	// list has one per package and version below an application, so the same
-	// version installed in several places is one entry here; it keeps the place
-	// with the shortest chain.
+	// Only the historical projection coalesces equal releases. Discovery
+	// must retain every installation until its place has been keyed.
 	result := lockResult{Status: lockRead, DirectKnown: true}
 	byIdentity := map[string]int{}
 	places := map[string][]string{}
@@ -296,6 +373,12 @@ func parseNpmLock(data []byte) lockResult {
 		}
 		place := npmPlace(path)
 		identity := name + "@" + entry.Version
+		if separate {
+			if strings.Contains(path, ">") || index > 0 && path[index-1] != '/' || len(place) == 0 {
+				return failed(lockInvalid)
+			}
+			identity = path
+		}
 		if existing, ok := byIdentity[identity]; ok {
 			dep := &result.Dependencies[existing]
 			dep.Direct = dep.Direct || direct[path]
@@ -346,9 +429,30 @@ func parsePnpmKey(key string) (pnpmKey, bool) {
 	return pnpmKey{name: packageKey[:at+1], version: packageKey[at+2:], packageKey: packageKey}, true
 }
 
+// Importer paths can contain several directories. Keep the existing
+// project>link encoding injective and reject non-canonical path components.
+func pnpmImporter(project string) bool {
+	if project == "." {
+		return true
+	}
+	if len(project) > bom.MaxText || strings.ContainsAny(project, ">\\") {
+		return false
+	}
+	for part := range strings.SplitSeq(project, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
+}
+
 var workspaceLink = regexp.MustCompile(`^(link|workspace):`)
 
 func parsePnpmLock(data []byte) lockResult {
+	return pnpmLock(data, false)
+}
+
+func pnpmLock(data []byte, separate bool) lockResult {
 	documents, err := parseYAMLDocuments(data)
 	if err != nil || len(documents) == 0 {
 		return failed(lockInvalid)
@@ -371,17 +475,18 @@ func parsePnpmLock(data []byte) lockResult {
 		return failed(lockUnsupported)
 	}
 	importers := lock.child("importers")
-	if importers == nil || importers.opaque {
+	if importers == nil || !separate && importers.opaque || separate && !importers.mapping() {
 		return failed(lockInvalid)
 	}
 	packages, snapshots := lock.child("packages"), lock.child("snapshots")
 	if packages == nil {
-		packages = &yamlNode{}
+		packages = &yamlNode{children: map[string]*yamlNode{}}
 	}
 	if snapshots == nil {
-		snapshots = &yamlNode{}
+		snapshots = &yamlNode{children: map[string]*yamlNode{}}
 	}
-	if packages.opaque || snapshots.opaque || len(packages.keys) > maxLockfileEntries || len(snapshots.keys) > maxLockfileEntries {
+	if separate && (!packages.mapping() || !snapshots.mapping()) || !separate && (packages.opaque || snapshots.opaque) ||
+		len(packages.keys) > maxLockfileEntries || len(snapshots.keys) > maxLockfileEntries {
 		return failed(lockInvalid)
 	}
 	// An alias (alias: real-name@1.0.0) carries the full key as its version.
@@ -396,10 +501,15 @@ func parsePnpmLock(data []byte) lockResult {
 		return own, true
 	}
 
+	locations := map[string]map[string]bool{}
+	links := map[string]string{}
 	direct := map[string]bool{}
 	var runtimeRoots, developmentRoots []string
 	for _, project := range importers.keys {
 		entry := importers.child(project)
+		if separate && (!entry.mapping() || !pnpmImporter(project)) {
+			return failed(lockInvalid)
+		}
 		for _, group := range []struct {
 			name  string
 			roots *[]string
@@ -408,9 +518,12 @@ func parsePnpmLock(data []byte) lockResult {
 			if deps == nil {
 				continue
 			}
+			if separate && !deps.mapping() {
+				return failed(lockInvalid)
+			}
 			for _, name := range deps.keys {
 				reference := deps.child(name).child("version")
-				if reference == nil {
+				if reference == nil || separate && (reference.scalar == "" || name == "" || strings.Contains(name, ">")) {
 					return failed(lockInvalid)
 				}
 				key, ok := snapshotKey(name, reference.scalar)
@@ -419,6 +532,26 @@ func parsePnpmLock(data []byte) lockResult {
 				}
 				if snapshots.child(key) == nil {
 					return failed(lockInvalid)
+				}
+				if separate {
+					place := name
+					if project != "." {
+						place = project + ">" + name
+					}
+					if len(place) > bom.MaxText {
+						return failed(lockInvalid)
+					}
+					if previous, ok := links[place]; ok && previous != key {
+						return failed(lockInvalid)
+					}
+					if len(links) >= maxLockfileEntries && links[place] == "" {
+						return failed(lockTooLarge)
+					}
+					links[place] = key
+					if locations[key] == nil {
+						locations[key] = map[string]bool{}
+					}
+					locations[key][place] = true
 				}
 				*group.roots = append(*group.roots, key)
 				if parsed, ok := parsePnpmKey(key); ok {
@@ -443,7 +576,13 @@ func parsePnpmLock(data []byte) lockResult {
 				if deps == nil {
 					continue
 				}
+				if separate && !deps.mapping() {
+					return nil, false
+				}
 				for _, name := range deps.keys {
+					if separate && (deps.child(name).scalar == "" || strings.Contains(name, ">")) {
+						return nil, false
+					}
 					next, ok := snapshotKey(name, deps.child(name).scalar)
 					if !ok {
 						continue
@@ -465,6 +604,11 @@ func parsePnpmLock(data []byte) lockResult {
 	if !ok {
 		return failed(lockInvalid)
 	}
+	if separate {
+		return pnpmLocations(packages, snapshots, locations, runtime, development)
+	}
+
+	// Only the 0.4.2 projection uses chains and coalesces peer variants.
 	scopes := map[string]string{}
 	for _, key := range snapshots.keys {
 		parsed, ok := parsePnpmKey(key)
@@ -546,19 +690,8 @@ func parsePnpmLock(data []byte) lockResult {
 		if !ok || parsed.packageKey != key || !hasSnapshot {
 			return failed(lockInvalid)
 		}
-		dep := dependency{Name: parsed.name, Scope: scope, Direct: direct[key]}
-		// Registry packages carry their version in the key; others (git, tarball) in "version".
-		if parsed.version[0] >= '0' && parsed.version[0] <= '9' {
-			dep.Version = parsed.version
-			dep.Purl = bom.NpmPurl(parsed.name, parsed.version)
-		} else {
-			// Not a release of a registry. The address it comes from is not sent.
-			dep.Unresolved = true
-			dep.Purl = bom.NpmPurl(parsed.name, "")
-			if version := packages.child(key).child("version"); version != nil {
-				dep.Version = version.scalar
-			}
-		}
+		dep := pnpmDependency(parsed, packages.child(key))
+		dep.Scope, dep.Direct = scope, direct[key]
 		subject := bom.NpmPurl(parsed.name, "")
 		groups[subject] = append(groups[subject], len(result.Dependencies))
 		keys = append(keys, key)
@@ -583,6 +716,102 @@ func parsePnpmLock(data []byte) lockResult {
 		for _, index := range known {
 			result.Dependencies[index].InstanceKey = strings.Join(chains[keys[index]], ">")
 		}
+	}
+	return result
+}
+
+func pnpmDependency(parsed pnpmKey, entry *yamlNode) dependency {
+	dep := dependency{Name: parsed.name}
+	// Registry packages carry their version in the key; others (git, tarball) in "version".
+	if parsed.version[0] >= '0' && parsed.version[0] <= '9' {
+		dep.Version = parsed.version
+		dep.Purl = bom.NpmPurl(parsed.name, parsed.version)
+	} else {
+		// Not a release of a registry. The address it comes from is not sent.
+		dep.Unresolved = true
+		dep.Purl = bom.NpmPurl(parsed.name, "")
+		if version := entry.child("version"); version != nil {
+			dep.Version = version.scalar
+		}
+	}
+	return dep
+}
+
+// pnpmLocations keeps importer links separate from graph reachability.
+// A snapshot shared by several edges without any importer link is one
+// installation. Competing snapshots have no version-independent address.
+func pnpmLocations(packages, snapshots *yamlNode, locations map[string]map[string]bool, runtime, development map[string]bool) lockResult {
+	result := lockResult{Status: lockRead, DirectKnown: true}
+	byPackage := map[string][]string{}
+	transitive := map[string]int{}
+	root := map[string]bool{}
+	for _, key := range snapshots.keys {
+		parsed, ok := parsePnpmKey(key)
+		if !ok || packages.child(parsed.packageKey) == nil || !snapshots.child(key).mapping() {
+			return failed(lockInvalid)
+		}
+		byPackage[parsed.packageKey] = append(byPackage[parsed.packageKey], key)
+		if !runtime[key] && !development[key] {
+			continue
+		}
+		subject := bom.NpmPurl(parsed.name, "")
+		if len(locations[key]) == 0 {
+			transitive[subject]++
+		} else if locations[key][parsed.name] {
+			root[subject] = true
+		}
+	}
+	for _, base := range packages.keys {
+		parsed, ok := parsePnpmKey(base)
+		if !ok || parsed.packageKey != base || !packages.child(base).mapping() {
+			return failed(lockInvalid)
+		}
+		if len(byPackage[base]) == 0 {
+			result.Skipped++
+		}
+		for _, key := range byPackage[base] {
+			if !runtime[key] && !development[key] {
+				result.Skipped++
+				continue
+			}
+			dep := pnpmDependency(parsed, packages.child(base))
+			dep.Scope = "development"
+			if runtime[key] {
+				dep.Scope = "runtime"
+			}
+			places := locations[key]
+			if len(places) == 0 {
+				subject := bom.NpmPurl(parsed.name, "")
+				if transitive[subject] != 1 || root[subject] {
+					result.Skipped++
+					continue
+				}
+				result.Dependencies = append(result.Dependencies, dep)
+				continue
+			}
+			if len(places) > maxLockfileEntries-len(result.Dependencies) {
+				return failed(lockTooLarge)
+			}
+			ordered := make([]string, 0, len(places))
+			for place := range places {
+				ordered = append(ordered, place)
+			}
+			sort.Strings(ordered)
+			dep.Direct = true
+			for _, place := range ordered {
+				dep.InstanceKey = ""
+				if place != dep.Name {
+					dep.InstanceKey = place
+				}
+				result.Dependencies = append(result.Dependencies, dep)
+			}
+		}
+	}
+	if len(result.Dependencies)+result.Skipped > maxLockfileEntries {
+		return failed(lockTooLarge)
+	}
+	if result.Skipped != 0 {
+		result.Status = StatusPartial
 	}
 	return result
 }

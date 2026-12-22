@@ -1,10 +1,9 @@
 package app
 
 import (
-	"bytes"
-	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -53,6 +52,7 @@ func TestBaitFilesAreNeverOpened(t *testing.T) {
 		filepath.Join(host.Root, "etc/os-release"), // a link; refused, then the real file is read
 		filepath.Join(host.Root, "usr/lib/os-release"),
 		filepath.Join(host.Root, "var/lib/dpkg/status"),
+		filepath.Join(host.Root, "var/lib/dpkg/updates/0000"), // the journal of dpkg; not tmp.i
 		filepath.Join(host.Root, "srv/website/current/composer.lock"),
 		filepath.Join(host.Root, "srv/website/current/package-lock.json"),
 		filepath.Join(host.Root, "srv/shop-frontend/pnpm-lock.yaml"),
@@ -73,8 +73,11 @@ func TestBaitFilesAreNeverOpened(t *testing.T) {
 		t.Errorf("opened files differ from the expected ones.\nopened:\n%s\nexpected:\n%s",
 			strings.Join(opened, "\n"), strings.Join(expected, "\n"))
 	}
-	if len(run.files.list) != 1 || run.files.list[0] != lists {
-		t.Errorf("listed directories: %v, expected only %s", run.files.list, lists)
+	journal := filepath.Join(host.Root, "var/lib/dpkg/updates")
+	listed := append([]string(nil), run.files.list...)
+	sort.Strings(listed)
+	if strings.Join(listed, " ") != lists+" "+journal {
+		t.Errorf("listed directories: %v, expected only %s and %s", run.files.list, lists, journal)
 	}
 	for _, path := range opened {
 		if path == host.TokenFile || path == host.StateFile {
@@ -114,69 +117,103 @@ func TestBaitRunSendsNoMarker(t *testing.T) {
 	assertNoBaitOpened(t, host, run.files)
 }
 
-// What the separate syft program reports is reduced to name, version and
-// identifiers: paths, properties and anything else it found stay on the host.
-func TestBaitSyftOutputIsReduced(t *testing.T) {
+// A configuration from before 0.5.0 with the entry syft still works, and syft does not run:
+// the program and the directories are never opened, every directory is a target reported as
+// unsupported, and print, check-config and the messages of a run say so.
+func TestBaitSyftIsNoLongerRun(t *testing.T) {
 	host := testhost.Build(t, "https://ingest.example.test")
+	ran := filepath.Join(t.TempDir(), "ran")
 	program := filepath.Join(filepath.Dir(host.ConfigPath), "syft")
-	if err := os.WriteFile(program, []byte("imitated syft"), 0o755); err != nil {
+	if err := os.WriteFile(program, []byte("#!/bin/sh\necho BAIT-syft-program > "+ran+"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	const sum = "ce16c8ebcbfce5263f5a4e0f6f1d0f8e6f1e2f4b3a3e1f2b6f6f0e3c9f7a2b11"
+	archive := filepath.Join(host.Root, "opt/tomcat/lib/log4j-core.jar")
+	if err := os.MkdirAll(filepath.Dir(archive), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(archive, []byte("BAIT-syft-archive"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	host.Markers = append(host.Markers, "BAIT-syft-program", "BAIT-syft-archive")
+	host.BaitPaths = append(host.BaitPaths, program, archive)
 	host.Config["syft"] = map[string]any{
-		"path": program, "sha256": sum,
-		"targets": []map[string]any{{"path": filepath.Join(host.Root, "opt/tomcat"), "service": "website"}},
+		"path": program, "sha256": strings.Repeat("0", 64),
+		"targets": []map[string]any{
+			{"path": filepath.Join(host.Root, "opt/tomcat/lib"), "service": "website"},
+			{"path": filepath.Join(host.Root, "opt/tomcat")},
+		},
 	}
 	host.WriteConfig(t)
-	output := `{"bomFormat":"CycloneDX","specVersion":"1.6","components":[
-	 {"type":"library","group":"org.apache.logging.log4j","name":"log4j-core","version":"2.14.1",
-	  "purl":"pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1?type=jar&path=BAIT-syft-purl",
-	  "cpe":"cpe:2.3:a:apache:log4j:2.14.1:*:*:*:*:BAIT-syft-cpe-host.internal:*:*",
-	  "properties":[{"name":"syft:location:0:path","value":"/opt/tomcat/BAIT-syft-path/log4j-core.jar"}],
-	  "hashes":[{"alg":"SHA-1","content":"BAIT-syft-hash"}]},
-	 {"type":"file","name":"/opt/tomcat/conf/BAIT-syft-file"},
-	 {"type":"library","group":"BAIT-syft-group-host.internal","name":"runtime","version":"1.2.3"},
-	 {"type":"library","name":"lib on BAIT-syft-name-host.internal","version":"1"},
-	 {"type":"library","name":"BAIT-syft-control\u0007name","version":"1"}]}`
-	calls := 0
+
 	run := newInvocation(host, nil, "print")
-	run.env.Syft = func(_ context.Context, opened *os.File, args []string) ([]byte, error) {
-		calls++
-		if opened == nil || opened.Name() != program || args[0] != "scan" || args[1] != "dir:"+filepath.Join(host.Root, "opt/tomcat") {
-			t.Errorf("syft was started with %v", args)
-		}
-		return []byte(output), nil
-	}
-
-	// With a checksum that does not match, the program does not run.
 	if code := Run(run.env); code != exitOK {
 		t.Fatalf("print failed with %d: %s", code, run.stderr)
 	}
-	if calls != 0 || !strings.Contains(run.stdout.String(), `{"id":"syft:0","kind":"syft","status":"checksum_mismatch","ref_prefix":"app:website/syft/0/"}`) {
-		t.Fatalf("syft ran %d times despite the wrong checksum", calls)
-	}
-
-	host.Config["syft"].(map[string]any)["sha256"] = "2f1b0a4d0e4c62f4c2a5d5d58a0a4a8a4f0c4cb1e9ad0d1b3e1e5d7a8f2c1d1e"
-	sumOfProgram(t, host, program)
-	run = newInvocation(host, nil, "print")
-	run.env.Syft = func(context.Context, *os.File, []string) ([]byte, error) { calls++; return []byte(output), nil }
-	if code := Run(run.env); code != exitOK {
-		t.Fatalf("print failed with %d: %s", code, run.stderr)
-	}
-	if calls != 1 {
-		t.Fatalf("syft ran %d times, expected once", calls)
-	}
-	out := run.stdout.Bytes()
-	assertNoMarker(t, host, "the output of print with syft", out)
+	out := run.stdout.String()
 	for _, expected := range []string{
-		`"bom-ref":"app:website/syft/0/pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"`,
-		`"group":"org.apache.logging.log4j","name":"log4j-core","version":"2.14.1","purl":"pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1","cpe":"cpe:2.3:a:apache:log4j:2.14.1:*:*:*:*:*:*:*"`,
-		`"bom-ref":"app:website/syft/0/runtime@1.2.3","name":"runtime","version":"1.2.3"`,
-		// Two entries were not taken over, so the target is not "read".
-		`{"id":"syft:0","kind":"syft","status":"truncated","ref_prefix":"app:website/syft/0/","skipped":2}`,
+		`{"id":"syft:0","kind":"syft","status":"unsupported","ref_prefix":"app:website/syft/0/"}`,
+		`{"id":"syft:1","kind":"syft","status":"unsupported","ref_prefix":"syft/1/"}`,
 	} {
-		if !bytes.Contains(out, []byte(expected)) {
+		if !strings.Contains(out, expected) {
 			t.Errorf("the output misses %s", expected)
+		}
+	}
+	for _, expected := range []string{"target syft:0 was not read completely: unsupported", "target syft:1 was not read completely: unsupported",
+		"syft is no longer run (since 0.5.0): the entry syft names 2 directories"} {
+		if !strings.Contains(run.stderr.String(), expected) {
+			t.Errorf("the messages of print miss %q: %s", expected, run.stderr)
+		}
+	}
+	assertNoMarker(t, host, "the output of print with syft", run.stdout.Bytes())
+	assertNoBaitOpened(t, host, run.files)
+
+	check := newInvocation(host, nil, "check-config")
+	if code := Run(check.env); code != exitOK {
+		t.Fatalf("check-config failed with %d: %s%s", code, check.stdout, check.stderr)
+	}
+	if !strings.Contains(check.stdout.String(), "notice: syft is no longer run (since 0.5.0)") {
+		t.Errorf("check-config does not name it: %s", check.stdout)
+	}
+	assertNoBaitOpened(t, host, check.files)
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("the program of syft ran")
+	}
+
+	// install.sh shows its hint about syft when the output of check-config has the line it looks
+	// for, and only then: not without the entry, not for "syft": null.
+	script, err := os.ReadFile(filepath.Join(testhost.Testdata(), "..", "deploy", "install", "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := regexp.MustCompile(`grep -q '(\^notice: syft is no longer run)' "\$work/check-config.txt"`).FindSubmatch(script)
+	if match == nil {
+		t.Fatal("install.sh does not take its hint from check-config")
+	}
+	hint := regexp.MustCompile("(?m)" + string(match[1]))
+	if !hint.Match(check.stdout.Bytes()) {
+		t.Errorf("install.sh would not show the hint: %s", check.stdout)
+	}
+	// In a fixed order, each from a configuration without the entry: written over one that
+	// still holds it, {"syft": null, …} would be a key twice, and the second would count.
+	for _, name := range []string{"without the entry", "with null"} {
+		delete(host.Config, "syft")
+		host.WriteConfig(t)
+		if name == "with null" {
+			data, err := os.ReadFile(host.ConfigPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			patched := strings.Replace(string(data), "{", `{"syft": null,`, 1)
+			if err := os.WriteFile(host.ConfigPath, []byte(patched), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		again := newInvocation(host, nil, "check-config")
+		if code := Run(again.env); code != exitOK {
+			t.Fatalf("%s: check-config failed with %d: %s%s", name, code, again.stdout, again.stderr)
+		}
+		if hint.Match(again.stdout.Bytes()) {
+			t.Errorf("%s: install.sh would show the hint: %s", name, again.stdout)
 		}
 	}
 }

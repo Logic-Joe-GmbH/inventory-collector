@@ -4,14 +4,11 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -256,7 +253,7 @@ func TestDpkgStatusReportsEveryState(t *testing.T) {
 	}
 
 	release := &osRelease{ID: "ubuntu", VersionID: "24.04"}
-	components := debComponents(release, packages, nil)
+	components, _ := debComponents(release, packages, nil)
 	stated := map[string]string{}
 	for _, component := range components {
 		for _, property := range component.Properties {
@@ -340,7 +337,8 @@ func installedPackages(entries ...string) []debPackage {
 
 func originLines(release *osRelease, installed []debPackage, origins map[debKey]aptOrigin) []string {
 	var got []string
-	for _, component := range debComponents(release, installed, origins) {
+	components, _ := debComponents(release, installed, origins)
+	for _, component := range components {
 		line := component.Purl
 		for _, property := range component.Properties {
 			line += " " + strings.TrimPrefix(property.Name, "secmon:") + "=" + property.Value
@@ -817,164 +815,6 @@ func TestContainerListThatIsIncompleteOrOld(t *testing.T) {
 	}
 }
 
-func script(t *testing.T, content string) *os.File {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "program")
-	if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { file.Close() })
-	return file
-}
-
-func TestSyftCommandLineAndEnvironment(t *testing.T) {
-	args := SyftArgs("/srv/app")
-	want := "scan dir:/srv/app --output cyclonedx-json --override-default-catalogers java-archive-cataloger,binary-classifier-cataloger --exclude ./**/.env* --quiet"
-	if strings.Join(args, " ") != want {
-		t.Errorf("arguments: %v", args)
-	}
-	if runtime.GOOS != "linux" {
-		t.Skip("the program is executed through /proc, which only Linux has")
-	}
-	// The program gets nothing of the collector's environment and its messages are dropped.
-	t.Setenv("COLLECTOR_TEST_SECRET", "must-not-be-inherited")
-	output, err := RunSyft(context.Background(), script(t, "#!/bin/sh\necho \"args=$*\"\n/usr/bin/env\necho to-stderr >&2\n"), []string{"scan", "dir:/x"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(output)
-	if !strings.Contains(text, "args=scan dir:/x") || !strings.Contains(text, "SYFT_CHECK_FOR_APP_UPDATE=false") ||
-		strings.Contains(text, "COLLECTOR_TEST_SECRET") || strings.Contains(text, "to-stderr") {
-		t.Errorf("output: %s", text)
-	}
-	if _, err := RunSyft(context.Background(), script(t, "#!/bin/sh\necho secret-in-message >&2\nexit 3\n"), nil); err == nil || strings.Contains(err.Error(), "secret") {
-		t.Errorf("error: %v", err)
-	}
-}
-
-// The program that runs is the file that was checked, not
-// whatever lies at its path by the time it is started.
-func TestSyftRunsTheFileThatWasChecked(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the program is executed through /proc, which only Linux has")
-	}
-	dir := t.TempDir()
-	path := filepath.Join(dir, "syft")
-	original := []byte("#!/bin/sh\necho original\n")
-	if err := os.WriteFile(path, original, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(original)
-	syft := &config.Syft{Path: path, SHA256: hex.EncodeToString(sum[:])}
-	uid := uint32(os.Getuid())
-	program, ok := OpenSyft(fsaccess.OS{}, syft, uid)
-	if !ok {
-		t.Fatal("the program with the stated checksum was refused")
-	}
-	defer program.Close()
-
-	// Between the check and the start somebody puts another program at the path.
-	replacement := filepath.Join(dir, "other")
-	if err := os.WriteFile(replacement, []byte("#!/bin/sh\necho replaced\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(replacement, path); err != nil {
-		t.Fatal(err)
-	}
-	output, err := RunSyft(context.Background(), program, nil)
-	if err != nil || strings.TrimSpace(string(output)) != "original" {
-		t.Errorf("ran %q (%v), expected the checked program", output, err)
-	}
-	// And the program now at the path does not have the stated checksum.
-	if _, ok := OpenSyft(fsaccess.OS{}, syft, uid); ok {
-		t.Error("the replaced program was accepted")
-	}
-
-	// A program in a directory others can write to is refused, whatever its checksum:
-	// they could replace it at any time.
-	open := filepath.Join(t.TempDir(), "open")
-	if err := os.MkdirAll(filepath.Join(open, "bin"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	loose := filepath.Join(open, "bin", "syft")
-	if err := os.WriteFile(loose, original, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := OpenSyft(fsaccess.OS{}, &config.Syft{Path: loose, SHA256: syft.SHA256}, uid); !ok {
-		t.Fatal("the program in a directory of the administrator was refused")
-	}
-	if err := os.Chmod(open, 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := OpenSyft(fsaccess.OS{}, &config.Syft{Path: loose, SHA256: syft.SHA256}, uid); ok {
-		t.Error("a program below a directory writable by others was accepted")
-	}
-}
-
-func TestSyftComponents(t *testing.T) {
-	known := map[string]bool{"pkg:maven/a/known@1": true}
-	components, dropped, ok := syftComponents([]byte(`{"bomFormat":"CycloneDX","components":[
-	 {"type":"library","name":"known","version":"1","purl":"pkg:maven/a/known@1?type=jar"},
-	 {"type":"application","name":"php-cli","version":"8.3.14","cpe":"cpe:2.3:a:php:php:8.3.14:*:*:*:*:*:*:*"},
-	 {"type":"library","group":"a","name":"outer","version":"1","purl":"pkg:maven/a/outer@1","components":[{"type":"library","name":"inner","version":"2","purl":"pkg:maven/a/inner@2#sub/path"}]},
-	 {"type":"file","name":"/etc/shadow"},
-	 {"type":"operating-system","name":"ubuntu","version":"24.04"},
-	 {"type":"library","name":"twice","version":"1"},{"type":"library","name":"twice","version":"1"}]}`), "syft/0/", known)
-	if !ok || dropped != 0 {
-		t.Fatalf("not read, or %d dropped", dropped)
-	}
-	var got []string
-	for _, c := range components {
-		got = append(got, c.BOMRef+" "+c.Group+" "+c.Purl+" "+c.CPE)
-	}
-	expectLines(t, got,
-		"syft/0/php-cli@8.3.14   cpe:2.3:a:php:php:8.3.14:*:*:*:*:*:*:*",
-		"syft/0/pkg:maven/a/outer@1 a pkg:maven/a/outer@1 ",
-		"syft/0/pkg:maven/a/inner@2  pkg:maven/a/inner@2 ",
-		"syft/0/twice@1   ")
-	for _, output := range []string{"", "not json", `{"bomFormat":"SPDX"}`} {
-		if _, _, ok := syftComponents([]byte(output), "", map[string]bool{}); ok {
-			t.Errorf("accepted: %q", output)
-		}
-	}
-}
-
-// What is not taken over from syft is counted, and
-// free text in its output (other fields of a CPE, a group outside of Maven,
-// names that are sentences or paths) does not get out.
-func TestSyftOutputIsCountedAndReduced(t *testing.T) {
-	nested := `{"type":"library","name":"deep","version":"1"}`
-	for depth := 0; depth < maxSyftDepth+2; depth++ {
-		nested = `{"type":"library","name":"level` + strconv.Itoa(depth) + `","version":"1","components":[` + nested + `]}`
-	}
-	components, dropped, ok := syftComponents([]byte(`{"bomFormat":"CycloneDX","components":[
-	 {"type":"library","name":"fine","version":"1.0","group":"host-a-internal","cpe":"cpe:2.3:a:vendor:fine:1.0:*:*:*:*:host-b-internal:x86:secret"},
-	 {"type":"library","name":"no-version"},
-	 {"type":"library","name":"a sentence with spaces","version":"1"},
-	 {"type":"library","name":"/srv/app/lib/thing.jar","version":"1"},
-	 {"type":"library","name":"odd","version":"1","cpe":"cpe:2.3:a:vendor:odd:1:*:*:*"},
-	 `+nested+`]}`), "syft/0/", map[string]bool{})
-	if !ok {
-		t.Fatal("not read")
-	}
-	if dropped != 4 {
-		t.Errorf("%d dropped, expected 4 (no version, sentence, path, too deep)", dropped)
-	}
-	encoded, _ := bom.Encode(components)
-	for _, text := range []string{"internal", "secret", "sentence", "/srv/", "x86"} {
-		if strings.Contains(string(encoded), text) {
-			t.Errorf("%q got out: %s", text, encoded)
-		}
-	}
-	if !strings.Contains(string(encoded), `"name":"fine","version":"1.0","cpe":"cpe:2.3:a:vendor:fine:1.0:*:*:*:*:*:*:*"`) {
-		t.Errorf("the usable component is missing: %s", encoded)
-	}
-}
-
 // Collect on a host that is not Debian or Ubuntu and has nothing configured:
 // the operating system is reported, and the targets say what there is not.
 func TestCollectOnAnUnknownSystem(t *testing.T) {
@@ -1003,7 +843,7 @@ func TestApplicationWithUnreadableLockfiles(t *testing.T) {
 	writeFile(t, app, "composer.lock", "APP_SECRET=not-a-lockfile\n")
 	writeFile(t, app, "pnpm-lock.yaml", "lockfileVersion: '10.0'\nimporters:\n  .: {}\n")
 	cfg := config.Application{Service: "shop", Environment: "production", Kind: []string{"pnpm", "composer"}, Path: app, System: "sys_1"}
-	component, direct, _, targets := applicationComponent(fsaccess.OS{}, cfg, false)
+	component, direct, targets, _ := applicationComponent(fsaccess.OS{}, cfg, false)
 	encoded, _ := bom.Encode(component)
 	want := `{"type":"application","bom-ref":"app:shop","name":"shop","properties":[{"name":"secmon:system","value":"sys_1"},` +
 		`{"name":"secmon:environment","value":"production"}]}`
@@ -1015,85 +855,52 @@ func TestApplicationWithUnreadableLockfiles(t *testing.T) {
 		"lockfile:shop:pnpm lockfile unsupported prefix=app:shop/pnpm/")
 
 	other := config.Application{Service: "web", Environment: "production", Kind: []string{"npm"}, Path: filepath.Join(root, "nowhere"), System: "sys_1"}
-	_, _, _, targets = applicationComponent(fsaccess.OS{}, other, false)
+	_, _, targets, _ = applicationComponent(fsaccess.OS{}, other, false)
 	expectLines(t, targetLines(targets), "lockfile:web:npm lockfile absent prefix=app:web/npm/")
 	if err := os.MkdirAll(filepath.Join(root, "nowhere", "package-lock.json"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, _, _, targets = applicationComponent(fsaccess.OS{}, other, false)
+	_, _, targets, _ = applicationComponent(fsaccess.OS{}, other, false)
 	expectLines(t, targetLines(targets), "lockfile:web:npm lockfile unreadable prefix=app:web/npm/")
 }
 
-// Syft reports one status per configured directory. A failed
-// run or a program with the wrong checksum is visible at exactly that target,
-// and a run that worked is "read" only if nothing was left out.
-func TestSyftTargetsHaveTheirOwnStatus(t *testing.T) {
+// The entry syft is read, but nothing runs for it: every directory is its own target with the
+// identifier and prefix it had, reported as unsupported, and neither the program nor a
+// directory is opened. The platform keeps what it knew of each.
+func TestSyftIsReadButNoLongerRun(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "syft")
-	content := []byte("imitated syft")
-	if err := os.WriteFile(path, content, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(content)
+	program := writeFile(t, dir, "/usr/local/lib/syft", "imitated syft")
+	writeFile(t, dir, "/srv/shop/lib/app.jar", "an archive")
 	cfg := &config.Config{
 		Applications: []config.Application{{Service: "shop", Environment: "production", Path: filepath.Join(dir, "shop"), System: "sys_1"}},
-		Syft: &config.Syft{Path: path, SHA256: hex.EncodeToString(sum[:]), Targets: []config.SyftTarget{
-			{Path: "/opt/runtime"}, {Path: "/srv/shop/lib", Service: "shop"}, {Path: "/srv/shop/broken", Service: "shop"}, {Path: "/srv/shop/partial", Service: "shop"},
+		Syft: &config.Syft{Path: program, SHA256: strings.Repeat("0", 64), Targets: []config.SyftTarget{
+			{Path: "/opt/runtime"}, {Path: filepath.Join(dir, "srv/shop/lib"), Service: "shop"},
 		}},
 	}
-	runner := func(_ context.Context, program *os.File, args []string) ([]byte, error) {
-		if program == nil {
-			t.Error("the runner got no opened program")
-		}
-		switch args[1] {
-		case "dir:/opt/runtime":
-			return []byte(`{"bomFormat":"CycloneDX","components":[{"type":"application","name":"java","version":"21.0.5"}]}`), nil
-		case "dir:/srv/shop/lib":
-			return []byte(`{"bomFormat":"CycloneDX","components":[{"type":"library","name":"log4j-core","version":"2.14.1","purl":"pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"}]}`), nil
-		case "dir:/srv/shop/partial":
-			return []byte(`{"bomFormat":"CycloneDX","components":[{"type":"library","name":"kept","version":"1"},{"type":"library","name":"no-version"}]}`), nil
-		}
-		return nil, errors.New("failed")
-	}
-	collect := func(syftRunner SyftRunner) (string, []string) {
-		guard := fsaccess.NewGuard(fsaccess.OS{})
-		options := Options{SystemRoot: dir, AdminUID: uint32(os.Getuid()), Syft: syftRunner}
-		AllowPaths(guard, cfg, options)
-		document, targets := Collect(context.Background(), cfg, guard, options)
-		encoded, _ := bom.Encode(document)
-		var syftTargets []string
-		for _, line := range targetLines(targets) {
-			if strings.HasPrefix(line, "syft:") {
-				syftTargets = append(syftTargets, line)
-			}
-		}
-		return string(encoded), syftTargets
-	}
-	encoded, targets := collect(runner)
-	expectLines(t, targets,
-		"syft:0 syft read prefix=syft/0/",
-		"syft:1 syft read prefix=app:shop/syft/1/",
-		"syft:2 syft failed prefix=app:shop/syft/2/",
-		"syft:3 syft truncated prefix=app:shop/syft/3/ skipped=1")
-	for _, ref := range []string{`"bom-ref":"syft/0/java@21.0.5"`, `"bom-ref":"app:shop/syft/1/pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"`, `"bom-ref":"app:shop/syft/3/kept@1"`} {
-		if !strings.Contains(encoded, ref) {
-			t.Errorf("missing %s in %s", ref, encoded)
+	guard := fsaccess.NewGuard(fsaccess.OS{})
+	options := Options{SystemRoot: dir, AdminUID: uint32(os.Getuid())}
+	AllowPaths(guard, cfg, options)
+	document, targets := Collect(context.Background(), cfg, guard, options)
+	var syft []string
+	for _, line := range targetLines(targets) {
+		if strings.HasPrefix(line, "syft:") {
+			syft = append(syft, line)
 		}
 	}
-
-	// The program was updated: its checksum no longer matches. Nothing runs, and
-	// every target says why it has nothing.
-	cfg.Syft.SHA256 = strings.Repeat("0", 64)
-	encoded, targets = collect(func(context.Context, *os.File, []string) ([]byte, error) {
-		t.Error("the program ran despite the wrong checksum")
-		return nil, nil
-	})
-	expectLines(t, targets,
-		"syft:0 syft checksum_mismatch prefix=syft/0/",
-		"syft:1 syft checksum_mismatch prefix=app:shop/syft/1/",
-		"syft:2 syft checksum_mismatch prefix=app:shop/syft/2/",
-		"syft:3 syft checksum_mismatch prefix=app:shop/syft/3/")
-	if strings.Contains(encoded, "syft/") {
-		t.Errorf("components of syft without a run: %s", encoded)
+	expectLines(t, syft,
+		"syft:0 syft unsupported prefix=syft/0/",
+		"syft:1 syft unsupported prefix=app:shop/syft/1/")
+	encoded, _ := bom.Encode(document)
+	if strings.Contains(string(encoded), "syft/") {
+		t.Errorf("components for syft: %s", encoded)
+	}
+	for _, path := range guard.Opened() {
+		if strings.Contains(path, "syft") || strings.Contains(path, "app.jar") {
+			t.Errorf("opened %s", path)
+		}
+	}
+	// The program is not even allowed: nothing can open it.
+	if _, err := guard.Open(program); !errors.Is(err, fsaccess.ErrDenied) {
+		t.Errorf("the program of syft can be opened: %v", err)
 	}
 }

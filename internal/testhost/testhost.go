@@ -111,8 +111,9 @@ HOME_URL="https://www.ubuntu.com/"
 `
 
 // The package database: packages of the distribution, of two foreign
-// repositories, one installed by hand, one whose update stopped half way, one
-// held and one that is removed.
+// repositories, one installed by hand, one whose update stopped half way (the
+// status file still shows the version before the update; the journal below
+// stands over it), one held and one that is removed.
 const dpkgStatus = `Package: openssl
 Status: install ok installed
 Priority: important
@@ -194,11 +195,11 @@ Version: 2.0.1
 Description: installed by hand, in no repository
 
 Package: libxml2
-Status: install ok half-configured
+Status: install ok installed
 Architecture: amd64
 Multi-Arch: same
-Version: 2.9.14+dfsg-1.3ubuntu3.1
-Description: an update stopped after unpacking: the new version is not configured
+Version: 2.9.14+dfsg-1.3ubuntu3
+Description: an update stopped after unpacking: the status file shows the version before it
 
 Package: tzdata
 Status: hold ok installed
@@ -266,6 +267,14 @@ func Build(t testing.TB, platformURL string) *Host {
 		}
 	}
 	h.write(t, "/var/lib/dpkg/status", dpkgStatus, 0o644)
+	// The journal of dpkg after an update that stopped once libxml2 was unpacked: the new
+	// version, not configured. Of an entry only name, architecture, version, source and
+	// state are read; the entry dpkg was writing (tmp.i) is never opened.
+	h.write(t, "/var/lib/dpkg/updates/0000", "Package: libxml2\nStatus: install ok half-configured\n"+
+		"Maintainer: "+h.marker("dpkg-journal-maintainer")+" <maintainer@example.test>\nArchitecture: amd64\nMulti-Arch: same\n"+
+		"Version: 2.9.14+dfsg-1.3ubuntu3.1\nConffiles:\n /etc/"+h.marker("dpkg-journal-conffile")+" 0123\n"+
+		"Description: an update stopped after unpacking: the new version is not configured\n", 0o644)
+	h.bait(t, "/var/lib/dpkg/updates/tmp.i", "Package: {marker}\nStatus: install ok unpacked\n")
 
 	// The names of the package indexes carry the address of the mirror: a marked host name.
 	mirror := h.marker("mirror-host") + ".internal.example.test"

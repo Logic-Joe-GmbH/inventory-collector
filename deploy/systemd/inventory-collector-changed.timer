@@ -1,0 +1,9 @@
+# Changes during a run and pending starts lost on reboot are covered by the daily run.
+[Unit]
+Description=Schedule an inventory run after the first package change
+
+[Timer]
+OnActiveSec=30min
+RandomizedDelaySec=15min
+RemainAfterElapse=no
+Unit=inventory-collector.service

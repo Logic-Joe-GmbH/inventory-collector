@@ -96,12 +96,41 @@ func readTestRecord(t *testing.T) record {
 	return recorded
 }
 
-func TestUnsignedReleasePassesWhileNoKeyIsPublished(t *testing.T) {
+func TestReleaseRejectsCandidateFields(t *testing.T) {
+	key, line := newKey(t, t.TempDir(), "key")
+	release(t, line)
+	if err := writeRecord("0.4.2", "dist"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sign(t, key); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRecord("0.4.2", "dist"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(recordFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{`"candidate":false`, `"candidate":true`, `"candidate":null`, `"version":"0.4.2"`} {
+		write(t, recordFile, "{"+field+","+string(data[1:]))
+		if err := checkRecord("0.4.2", "dist"); err == nil {
+			t.Fatal("unexpected release field accepted")
+		}
+		for _, name := range []string{signatureFile, signersFile} {
+			if _, err := os.Stat(filepath.Join("dist", name)); !os.IsNotExist(err) {
+				t.Fatalf("stale %s", name)
+			}
+		}
+	}
+}
+
+func TestUnsignedReleaseFailsEvenWhileNoKeyIsPublished(t *testing.T) {
 	root := release(t)
 	// A signature of an earlier check must not stay beside a build it does not sign.
 	write(t, filepath.Join(root, "dist", signatureFile), "stale")
-	if err := checkRecord("0.4.0", "dist"); err != nil {
-		t.Fatal(err)
+	if err := checkRecord("0.4.0", "dist"); err == nil {
+		t.Fatal("unsigned release accepted without keys")
 	}
 	for _, name := range []string{signatureFile, signersFile} {
 		if _, err := os.Stat(filepath.Join(root, "dist", name)); !os.IsNotExist(err) {
@@ -315,10 +344,13 @@ func TestPublishedKeysStandInReadmeAndOnThePage(t *testing.T) {
 	}
 }
 
-// What the texts say about the signature holds in both states: while the placeholder
+// What the texts say about the signature holds in every state: while the placeholder
 // stands, README and page say that no key is published and the
 // version is not signed, and the record carries no signature; once a key stands there, the
-// block is no placeholder, and the record is signed. No text claims a signature without
+// block is no placeholder. The record is then signed, or it is a new version on its way to
+// the holder of the key: that one the check of the release refuses until it is signed
+// (TestOnceAKeyIsPublishedTheReleaseMustBeSigned), so it never goes out unsigned. A signature
+// while no key is published is never right. No text claims a signature without
 // condition, and every text says that a command without the key line is not from Logic Joe
 // once a key is published; a release without a signature only when it appears after the key.
 func TestTextsSayWhatTheStateOfTheSignatureIs(t *testing.T) {
@@ -334,8 +366,8 @@ func TestTextsSayWhatTheStateOfTheSignatureIs(t *testing.T) {
 	if err := json.Unmarshal(data, &recorded); err != nil {
 		t.Fatal(err)
 	}
-	if (len(keys) == 0) != (recorded.Signature == "") {
-		t.Errorf("published keys: %d, release.json signed: %v", len(keys), recorded.Signature != "")
+	if len(keys) == 0 && recorded.Signature != "" {
+		t.Errorf("release.json is signed, and no key is published")
 	}
 	block := regexp.MustCompile(`(?s)<!-- release-keys -->\n(.*?)<!-- /release-keys -->`)
 	for name, needs := range map[string][]string{

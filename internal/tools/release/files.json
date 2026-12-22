@@ -1,0 +1,25 @@
+{
+  "legacy": {
+    "inventory-collector-linux-amd64": "binary",
+    "inventory-collector-linux-arm64": "binary",
+    "inventory-collector.cdx.json": "bom",
+    "install.sh": "text",
+    "uninstall.sh": "text",
+    "inventory-collector.service": "text",
+    "inventory-collector.timer": "text",
+    "inventory-collector-discover.service": "text",
+    "sysusers.d-inventory-collector.conf": "text",
+    "NOTICE": "text"
+  },
+  "since060": {
+    "inventory-container-list-linux-amd64": "binary",
+    "inventory-container-list-linux-arm64": "binary",
+    "inventory-collector-discover-check.service": "text",
+    "inventory-collector-discover-check.sh": "text",
+    "inventory-collector-containers.service": "text",
+    "inventory-collector-containers.timer": "text",
+    "inventory-collector-changed.path": "text",
+    "inventory-collector-changed.timer": "text",
+    "LICENSE": "text"
+  }
+}

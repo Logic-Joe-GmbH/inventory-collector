@@ -1,21 +1,25 @@
-# Inventory collector, discovery: finds the applications of this host by
-# itself - lockfiles at the usual places (/var/www, /srv, /opt,
-# /home), below the document roots the web servers name and in the working
-# directories of systemd units - and copies those lockfiles for the collector.
-# Runs before every run of the collector (Wants= in inventory-collector.service).
-# It runs as root because applications belong to many users, but it can only
-# read: one capability (read and search every file), no network, it writes
-# nothing but its own directory and executes nothing.
+# Inventory collector discovery (0.6.0) finds applications on this host and the roots of
+# its running containers. It runs under its own locked system account with one capability
+# (read and search every file), no network, no sockets and no IPC with the host. It writes
+# only to its own directory. Tested on systemd 249 and 255.
+# The second of two fixed calls starts in a fresh mount namespace and returns immediately
+# unless the first call left a marker requesting another search.
 [Unit]
 Description=Inventory collector: find applications (reads, executes nothing, no network)
+Requires=inventory-collector-discover-check.service
+After=inventory-collector-discover-check.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/inventory-collector discover
+ExecStart=/usr/local/bin/inventory-collector discover --retry-if-changed
 
-# Of the rights of root only one: read and search every file.
+# Own locked account; of the rights of root only one: read and search every file.
+User=inventory-discovery
+Group=inventory-discovery-read
+SupplementaryGroups=inventory-container-read
 CapabilityBoundingSet=CAP_DAC_READ_SEARCH
-AmbientCapabilities=
+AmbientCapabilities=CAP_DAC_READ_SEARCH
 NoNewPrivileges=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
@@ -24,17 +28,26 @@ RestrictNamespaces=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @mount @debug @module @reboot @swap @obsolete
+SystemCallFilter=~ptrace pidfd_getfd process_vm_readv process_vm_writev process_madvise kcmp connect
 SystemCallErrorNumber=EPERM
 Environment=
 KeyringMode=private
 UMask=0027
 
-# The whole file system read-only, its own directory the only place to write.
-# Home directories are read, never written.
+# The whole file system read-only, the own directory the only place to write. A private mount
+# namespace that receives nothing after its start; empty read-only /tmp, /var/tmp and /run
+# (/run from an empty directory: TemporaryFileSystem=/run is dropped on systemd 249,
+# InaccessiblePaths=-/run stops the unit on 255); no /dev/shm, no /dev/mqueue, own IPC.
 ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=/var/lib/inventory-collector-discovery
-PrivateTmp=yes
+PrivateTmp=no
+TemporaryFileSystem=/tmp:ro /var/tmp:ro
+BindReadOnlyPaths=/usr/local/lib/inventory-collector/empty-run:/run
+InaccessiblePaths=-/dev/shm -/dev/mqueue
+PrivateIPC=yes
+PrivateMounts=yes
+MountFlags=private
 PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
@@ -42,20 +55,19 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
-ProtectProc=invisible
 ProcSubset=pid
 RemoveIPC=yes
 
-# No network at all.
+# No network and no socket at all.
 PrivateNetwork=yes
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=none
 IPAddressDeny=any
 SocketBindDeny=any
 
 # Bounds: a discovery that hangs or grows is ended.
 TimeoutStartSec=10min
 MemoryMax=256M
-TasksMax=16
+TasksMax=64
 CPUQuota=50%
 Nice=10
 IOSchedulingClass=idle

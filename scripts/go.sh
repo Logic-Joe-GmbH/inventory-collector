@@ -16,7 +16,19 @@ mkdir -p "${collector}/.cache/build" "${collector}/.cache/mod" "${collector}/.ca
 printf 'root:x:0:0:root:/root:/bin/sh\nbuild:x:%s:%s:build:/src/collector/.cache/tmp:/bin/sh\n' \
   "$(id -u)" "$(id -g)" > "${collector}/.cache/passwd"
 
-exec docker run --rm --network none \
+# GO_DOCKER_PLATFORM (for example linux/amd64) runs the image of another architecture, emulated
+# where the machine has another one: the check that another machine builds the same bytes. It
+# takes GO_DOCKER_IMAGE, the image of that platform by its own digest within the pinned image
+# above: the pinned reference itself stays the image of the machine, for every other run on it
+# (Docker keeps one platform per reference). Unset: the architecture of the machine.
+if [ -n "${GO_DOCKER_PLATFORM:-}" ]; then
+  case "${GO_DOCKER_IMAGE:-}" in
+    "${IMAGE}" | *@sha256:*@* | "") echo "GO_DOCKER_PLATFORM needs GO_DOCKER_IMAGE, the image of that platform by its own digest, not ${IMAGE}" >&2; exit 2 ;;
+    *@sha256:*) IMAGE="${GO_DOCKER_IMAGE}" ;;
+    *) echo "GO_DOCKER_IMAGE must name an image by digest" >&2; exit 2 ;;
+  esac
+fi
+exec docker run --rm --network none ${GO_DOCKER_PLATFORM:+--platform "${GO_DOCKER_PLATFORM}"} \
   --user "$(id -u):$(id -g)" \
   --volume "${collector}/.cache/passwd:/etc/passwd:ro" \
   --volume "${collector}:/src/collector" \

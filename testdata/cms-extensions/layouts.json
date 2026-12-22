@@ -1,0 +1,2497 @@
+{
+  "about": [
+    "Installations of WordPress and Shopware as the discovery finds them, and the key of each extension.",
+    "files: path to content, relative to the root of the tree; links: link to its target, both relative; config: settings of config.json, paths relative to the root of the tree.",
+    "candidates: the directories the discovery takes as candidates in this case.",
+    "expect: one entry per installation. root: the WordPress root (wp-includes/version.php), content: the content directory read (null: none), target: status of the target cms_extensions.",
+    "core: source (version_file or lockfile), composerName of the package it comes from, version (null: unknown), declared: packages of the lockfile that are the same core (their version is a declared constraint).",
+    "extensions: what the discovery reports (facts and version) and the key the platform makes of it (identity). lockfileExtensions: the same for the packages of the lockfile.",
+    "A field that is missing is not part of the expectation. Extensions are listed by place and name; the order of the report does not matter.",
+    "Paths of application, root and content are real paths (after links); a deployment is found through current, its key comes from that path.",
+    "reasons: the codes at the target cms_extensions (empty when read; 0054 names none for truncated and not_collected). discovery: status and reasons of the target discovery, where the case is about it (content_dir_unused).",
+    "config.cms_content_dirs: paths or pairs {root, content}, relative to the root of the tree. neverOpened: files the discovery must never open (wp-config.php, uploads, older releases, what lies behind a link outside)."
+  ],
+  "cases": [
+    {
+      "name": "classic",
+      "note": "WordPress in the document root: plugins of a folder and of one file (key with .php, package URL of its slug, uncertain), a theme and its child theme (two components). index.php without a header is no plugin; uploads is skipped; wp-config.php is never opened.",
+      "candidates": [
+        "var/www/blog"
+      ],
+      "files": {
+        "var/www/blog/index.php": "<?php\nrequire __DIR__ . '/wp-blog-header.php';\n",
+        "var/www/blog/wp-config.php": "<?php\n// marker-wp-config-never-read\ndefine( 'DB_NAME', 'marker-wp-config-never-read' );\n",
+        "var/www/blog/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/blog/wp-content/index.php": "<?php\n// Silence is golden.\n",
+        "var/www/blog/wp-content/plugins/index.php": "<?php\n// Silence is golden.\n",
+        "var/www/blog/wp-content/plugins/akismet/akismet.php": "<?php\n/**\n * Plugin Name: Akismet Anti-spam: Spam Protection\n * Version: 5.3\n */\n\n",
+        "var/www/blog/wp-content/plugins/akismet/class.akismet.php": "<?php\nclass Akismet {}\n",
+        "var/www/blog/wp-content/plugins/hello.php": "<?php\n/**\n * Plugin Name: Hello Dolly\n * Version: 1.7.2\n */\n\n",
+        "var/www/blog/wp-content/themes/twentytwentyfive/style.css": "/*\nTheme Name: Twenty Twenty-Five\nVersion: 1.2\n*/\n",
+        "var/www/blog/wp-content/themes/blog-child/style.css": "/*\nTheme Name: Blog Child\nVersion: 1.0.0\nTemplate: twentytwentyfive\n*/\n",
+        "var/www/blog/wp-content/uploads/2026/12/upload.php": "<?php\n/**\n * Plugin Name: Not a plugin\n * Version: 9.9\n */\n\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/blog",
+          "cms": "wordpress",
+          "root": "var/www/blog",
+          "content": "var/www/blog/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "akismet",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "5.3",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:akismet",
+                "catalogKey": "wordpress:plugin:akismet",
+                "purl": "pkg:wordpress/plugin/akismet",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "hello.php",
+                "form": "file",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.7.2",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:hello.php",
+                "catalogKey": "wordpress:plugin:hello",
+                "purl": "pkg:wordpress/plugin/hello",
+                "versionScheme": "php",
+                "form": "file",
+                "reasons": [
+                  "single_file"
+                ]
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "blog-child",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:blog-child",
+                "catalogKey": "wordpress:theme:blog-child",
+                "purl": "pkg:wordpress/theme/blog-child",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "twentytwentyfive",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.2",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:twentytwentyfive",
+                "catalogKey": "wordpress:theme:twentytwentyfive",
+                "purl": "pkg:wordpress/theme/twentytwentyfive",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "core-in-wp",
+      "note": "The core in wp/ with its own wp-content, no wp-content beside it.",
+      "candidates": [
+        "var/www/site"
+      ],
+      "files": {
+        "var/www/site/index.php": "<?php\nrequire __DIR__ . '/wp/wp-blog-header.php';\n",
+        "var/www/site/wp/wp-includes/version.php": "<?php\n$wp_version = '7.1.4';\n$wp_db_version = 60000;\n",
+        "var/www/site/wp/wp-content/plugins/akismet/akismet.php": "<?php\n/**\n * Plugin Name: Akismet Anti-spam: Spam Protection\n * Version: 5.3\n */\n\n",
+        "var/www/site/wp/wp-content/themes/twentytwentyfive/style.css": "/*\nTheme Name: Twenty Twenty-Five\nVersion: 1.2\n*/\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/site",
+          "cms": "wordpress",
+          "root": "var/www/site/wp",
+          "content": "var/www/site/wp/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.1.4",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "akismet",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "5.3",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:akismet",
+                "catalogKey": "wordpress:plugin:akismet",
+                "purl": "pkg:wordpress/plugin/akismet",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "twentytwentyfive",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.2",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:twentytwentyfive",
+                "catalogKey": "wordpress:theme:twentytwentyfive",
+                "purl": "pkg:wordpress/theme/twentytwentyfive",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two-content-places",
+      "note": "The core in wp/ with the wp-content of the download, and a wp-content beside it: which one WordPress loads stands in wp-config.php, which is never read. Target partial, no extension.",
+      "candidates": [
+        "var/www/site"
+      ],
+      "files": {
+        "var/www/site/index.php": "<?php\nrequire __DIR__ . '/wp/wp-blog-header.php';\n",
+        "var/www/site/wp/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/site/wp/wp-content/plugins/akismet/akismet.php": "<?php\n/**\n * Plugin Name: Akismet Anti-spam: Spam Protection\n * Version: 5.3\n */\n\n",
+        "var/www/site/wp-content/plugins/forms-pro/forms-pro.php": "<?php\n/**\n * Plugin Name: Forms Pro\n * Version: 3.0.0\n */\n\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/site",
+          "cms": "wordpress",
+          "root": "var/www/site/wp",
+          "content": null,
+          "target": "partial",
+          "reasons": [
+            "two_content_dirs"
+          ],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": []
+        }
+      ]
+    },
+    {
+      "name": "two-content-places-resolved",
+      "note": "As two-content-places, with cms_content_dirs naming the place (paths of the configuration are relative to the root of the tree here; the test makes them absolute).",
+      "candidates": [
+        "var/www/site"
+      ],
+      "config": {
+        "cms_content_dirs": [
+          "var/www/site/wp-content"
+        ]
+      },
+      "files": {
+        "var/www/site/index.php": "<?php\nrequire __DIR__ . '/wp/wp-blog-header.php';\n",
+        "var/www/site/wp/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/site/wp/wp-content/plugins/akismet/akismet.php": "<?php\n/**\n * Plugin Name: Akismet Anti-spam: Spam Protection\n * Version: 5.3\n */\n\n",
+        "var/www/site/wp-content/plugins/forms-pro/forms-pro.php": "<?php\n/**\n * Plugin Name: Forms Pro\n * Version: 3.0.0\n */\n\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/site",
+          "cms": "wordpress",
+          "root": "var/www/site/wp",
+          "content": "var/www/site/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "forms-pro",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "3.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:forms-pro",
+                "catalogKey": "wordpress:plugin:forms-pro",
+                "purl": "pkg:wordpress/plugin/forms-pro",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "core-in-wordpress",
+      "note": "The core in wordpress/, wp-content moved beside it (the third place). Update URI without a scheme: host wordpress.org.",
+      "candidates": [
+        "var/www/news"
+      ],
+      "files": {
+        "var/www/news/index.php": "<?php\nrequire __DIR__ . '/wordpress/wp-blog-header.php';\n",
+        "var/www/news/wordpress/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/news/wp-content/plugins/classic-editor/classic-editor.php": "<?php\n/**\n * Plugin Name: Classic Editor\n * Version: 1.6.7\n * Update URI: wordpress.org/plugins/classic-editor/\n */\n\n",
+        "var/www/news/wp-content/themes/newsroom/style.css": "/*\nTheme Name: Newsroom\nVersion: 2.1\n*/\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/news",
+          "cms": "wordpress",
+          "root": "var/www/news/wordpress",
+          "content": "var/www/news/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "classic-editor",
+                "form": "folder",
+                "header": true,
+                "updateUri": "wordpress.org"
+              },
+              "version": "1.6.7",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:classic-editor",
+                "catalogKey": "wordpress:plugin:classic-editor",
+                "purl": "pkg:wordpress/plugin/classic-editor",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "newsroom",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "2.1",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:newsroom",
+                "catalogKey": "wordpress:theme:newsroom",
+                "purl": "pkg:wordpress/theme/newsroom",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bedrock",
+      "note": "Bedrock: web/app before web/wp/wp-content; the installation belongs to the application with composer.lock (type wordpress-core), reached over three candidates once. roots/wordpress is a metapackage (library); roots/wordpress-no-content is the same core as version.php and only declares. The lockfile and the disk give the same keys (installer-name, wpackagist-*, wp-*, another vendor, wordpress-muplugin in mu-plugins).",
+      "candidates": [
+        "srv/shop-blog/web",
+        "srv/shop-blog",
+        "srv"
+      ],
+      "files": {
+        "srv/shop-blog/composer.json": "{\n  \"name\": \"example/shop-blog\",\n  \"type\": \"project\"\n}\n",
+        "srv/shop-blog/composer.lock": "{\n  \"packages\": [\n    {\n      \"name\": \"composer/installers\",\n      \"version\": \"v2.3.0\",\n      \"type\": \"composer-plugin\"\n    },\n    {\n      \"name\": \"roots/wordpress\",\n      \"version\": \"7.2\",\n      \"type\": \"metapackage\"\n    },\n    {\n      \"name\": \"roots/wordpress-no-content\",\n      \"version\": \"7.2\",\n      \"type\": \"wordpress-core\"\n    },\n    {\n      \"name\": \"roots/bedrock-autoloader\",\n      \"version\": \"1.1.0\",\n      \"type\": \"wordpress-muplugin\"\n    },\n    {\n      \"name\": \"wpackagist-plugin/wordpress-seo\",\n      \"version\": \"24.1\",\n      \"type\": \"wordpress-plugin\"\n    },\n    {\n      \"name\": \"wp-plugin/safe-svg\",\n      \"version\": \"2.3.1\",\n      \"type\": \"wordpress-plugin\"\n    },\n    {\n      \"name\": \"acme/forms-pro\",\n      \"version\": \"3.0.0\",\n      \"type\": \"wordpress-plugin\",\n      \"extra\": {\n        \"installer-name\": \"forms-pro-custom\"\n      }\n    },\n    {\n      \"name\": \"wpackagist-theme/twentytwentyfive\",\n      \"version\": \"1.2\",\n      \"type\": \"wordpress-theme\"\n    },\n    {\n      \"name\": \"roots/wp-config\",\n      \"version\": \"1.0.0\",\n      \"type\": \"library\"\n    }\n  ],\n  \"packages-dev\": []\n}\n",
+        "srv/shop-blog/config/application.php": "<?php\n// marker-config-never-read\n",
+        "srv/shop-blog/web/index.php": "<?php\nrequire __DIR__ . '/wp/wp-blog-header.php';\n",
+        "srv/shop-blog/web/wp-config.php": "<?php\n// marker-wp-config-never-read\ndefine( 'DB_NAME', 'marker-wp-config-never-read' );\n",
+        "srv/shop-blog/web/wp/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "srv/shop-blog/web/app/plugins/wordpress-seo/wp-seo.php": "<?php\n/**\n * Plugin Name: Yoast SEO\n * Version: 24.1\n */\n\n",
+        "srv/shop-blog/web/app/plugins/safe-svg/safe-svg.php": "<?php\n/**\n * Plugin Name: Safe SVG\n * Version: 2.3.1\n */\n\n",
+        "srv/shop-blog/web/app/plugins/forms-pro-custom/forms-pro.php": "<?php\n/**\n * Plugin Name: Forms Pro\n * Version: 3.0.0\n */\n\n",
+        "srv/shop-blog/web/app/mu-plugins/bedrock-autoloader/bedrock-autoloader.php": "<?php\n/**\n * Plugin Name: Bedrock Autoloader\n * Version: 1.1.0\n */\n\n",
+        "srv/shop-blog/web/app/mu-plugins/disallow-indexing.php": "<?php\n/**\n * Plugin Name: Disallow Indexing\n * Version: 2.0.0\n */\n\n",
+        "srv/shop-blog/web/app/themes/twentytwentyfive/style.css": "/*\nTheme Name: Twenty Twenty-Five\nVersion: 1.2\n*/\n",
+        "srv/shop-blog/web/app/uploads/2026/notes.txt": "upload\n"
+      },
+      "expect": [
+        {
+          "application": "srv/shop-blog",
+          "cms": "wordpress",
+          "root": "srv/shop-blog/web/wp",
+          "content": "srv/shop-blog/web/app",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [
+              {
+                "name": "roots/wordpress-no-content",
+                "version": "7.2"
+              }
+            ],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "mu-plugins",
+                "name": "bedrock-autoloader",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.1.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:mu-plugins/bedrock-autoloader",
+                "catalogKey": "wordpress:plugin:bedrock-autoloader",
+                "purl": "pkg:wordpress/plugin/bedrock-autoloader",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "mu-plugins",
+                "name": "disallow-indexing.php",
+                "form": "file",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "2.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:mu-plugins/disallow-indexing.php",
+                "catalogKey": "wordpress:plugin:disallow-indexing",
+                "purl": "pkg:wordpress/plugin/disallow-indexing",
+                "versionScheme": "php",
+                "form": "file",
+                "reasons": [
+                  "single_file"
+                ]
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "forms-pro-custom",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "3.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:forms-pro-custom",
+                "catalogKey": "wordpress:plugin:forms-pro-custom",
+                "purl": "pkg:wordpress/plugin/forms-pro-custom",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "safe-svg",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "2.3.1",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:safe-svg",
+                "catalogKey": "wordpress:plugin:safe-svg",
+                "purl": "pkg:wordpress/plugin/safe-svg",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "wordpress-seo",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "24.1",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:wordpress-seo",
+                "catalogKey": "wordpress:plugin:wordpress-seo",
+                "purl": "pkg:wordpress/plugin/wordpress-seo",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "twentytwentyfive",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.2",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:twentytwentyfive",
+                "catalogKey": "wordpress:theme:twentytwentyfive",
+                "purl": "pkg:wordpress/theme/twentytwentyfive",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ],
+          "lockfileExtensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "lockfile",
+                "composerName": "acme/forms-pro",
+                "composerType": "wordpress-plugin",
+                "installerName": "forms-pro-custom",
+                "shopwarePluginClass": null
+              },
+              "version": "3.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:forms-pro-custom",
+                "catalogKey": "wordpress:plugin:forms-pro-custom",
+                "purl": "pkg:wordpress/plugin/forms-pro-custom",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "lockfile",
+                "composerName": "roots/bedrock-autoloader",
+                "composerType": "wordpress-muplugin",
+                "installerName": null,
+                "shopwarePluginClass": null
+              },
+              "version": "1.1.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:mu-plugins/bedrock-autoloader",
+                "catalogKey": "wordpress:plugin:bedrock-autoloader",
+                "purl": "pkg:wordpress/plugin/bedrock-autoloader",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "lockfile",
+                "composerName": "wp-plugin/safe-svg",
+                "composerType": "wordpress-plugin",
+                "installerName": null,
+                "shopwarePluginClass": null
+              },
+              "version": "2.3.1",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:safe-svg",
+                "catalogKey": "wordpress:plugin:safe-svg",
+                "purl": "pkg:wordpress/plugin/safe-svg",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "lockfile",
+                "composerName": "wpackagist-plugin/wordpress-seo",
+                "composerType": "wordpress-plugin",
+                "installerName": null,
+                "shopwarePluginClass": null
+              },
+              "version": "24.1",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:wordpress-seo",
+                "catalogKey": "wordpress:plugin:wordpress-seo",
+                "purl": "pkg:wordpress/plugin/wordpress-seo",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "lockfile",
+                "composerName": "wpackagist-theme/twentytwentyfive",
+                "composerType": "wordpress-theme",
+                "installerName": null,
+                "shopwarePluginClass": null
+              },
+              "version": "1.2",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:twentytwentyfive",
+                "catalogKey": "wordpress:theme:twentytwentyfive",
+                "purl": "pkg:wordpress/theme/twentytwentyfive",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bedrock-johnpbloch",
+      "note": "Bedrock with johnpbloch/wordpress-core, which brings web/wp/wp-content with plugins and themes: WordPress does not load it, it is not read. johnpbloch/wordpress (type package) stays a library.",
+      "candidates": [
+        "srv/agency-site/web",
+        "srv/agency-site",
+        "srv"
+      ],
+      "files": {
+        "srv/agency-site/composer.lock": "{\n  \"packages\": [\n    {\n      \"name\": \"johnpbloch/wordpress\",\n      \"version\": \"6.8.3\",\n      \"type\": \"package\"\n    },\n    {\n      \"name\": \"johnpbloch/wordpress-core\",\n      \"version\": \"6.8.3\",\n      \"type\": \"wordpress-core\"\n    },\n    {\n      \"name\": \"johnpbloch/wordpress-core-installer\",\n      \"version\": \"2.0.0\",\n      \"type\": \"composer-plugin\"\n    },\n    {\n      \"name\": \"wpackagist-plugin/members-area\",\n      \"version\": \"1.4.0\",\n      \"type\": \"wordpress-plugin\"\n    }\n  ],\n  \"packages-dev\": []\n}\n",
+        "srv/agency-site/web/index.php": "<?php\nrequire __DIR__ . '/wp/wp-blog-header.php';\n",
+        "srv/agency-site/web/wp/wp-includes/version.php": "<?php\n$wp_version = '6.8.3';\n$wp_db_version = 60000;\n",
+        "srv/agency-site/web/wp/wp-content/plugins/akismet/akismet.php": "<?php\n/**\n * Plugin Name: Akismet Anti-spam: Spam Protection\n * Version: 5.3\n */\n\n",
+        "srv/agency-site/web/wp/wp-content/themes/twentytwentyfive/style.css": "/*\nTheme Name: Twenty Twenty-Five\nVersion: 1.2\n*/\n",
+        "srv/agency-site/web/app/plugins/members-area/members-area.php": "<?php\n/**\n * Plugin Name: Members Area\n * Version: 1.4.0\n */\n\n",
+        "srv/agency-site/web/app/themes/agency/style.css": "/*\nTheme Name: Agency\nVersion: 2.0\n*/\n"
+      },
+      "expect": [
+        {
+          "application": "srv/agency-site",
+          "cms": "wordpress",
+          "root": "srv/agency-site/web/wp",
+          "content": "srv/agency-site/web/app",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "6.8.3",
+            "declared": [
+              {
+                "name": "johnpbloch/wordpress-core",
+                "version": "6.8.3"
+              }
+            ],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "members-area",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.4.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:members-area",
+                "catalogKey": "wordpress:plugin:members-area",
+                "purl": "pkg:wordpress/plugin/members-area",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "agency",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "2.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:agency",
+                "catalogKey": "wordpress:theme:agency",
+                "purl": "pkg:wordpress/theme/agency",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ],
+          "lockfileExtensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "lockfile",
+                "composerName": "wpackagist-plugin/members-area",
+                "composerType": "wordpress-plugin",
+                "installerName": null,
+                "shopwarePluginClass": null
+              },
+              "version": "1.4.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:members-area",
+                "catalogKey": "wordpress:plugin:members-area",
+                "purl": "pkg:wordpress/plugin/members-area",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "multisite",
+      "note": "A multisite network is one installation, one core, extensions shared by all sites.",
+      "candidates": [
+        "var/www/network"
+      ],
+      "files": {
+        "var/www/network/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/network/wp-content/plugins/network-tools/network-tools.php": "<?php\n/**\n * Plugin Name: Network Tools\n * Version: 1.0.3\n */\n\n",
+        "var/www/network/wp-content/themes/twentytwentyfive/style.css": "/*\nTheme Name: Twenty Twenty-Five\nVersion: 1.2\n*/\n",
+        "var/www/network/wp-content/uploads/sites/2/2026/12/picture.txt": "upload\n",
+        "var/www/network/wp-content/uploads/sites/3/2026/12/picture.txt": "upload\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/network",
+          "cms": "wordpress",
+          "root": "var/www/network",
+          "content": "var/www/network/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "network-tools",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0.3",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:network-tools",
+                "catalogKey": "wordpress:plugin:network-tools",
+                "purl": "pkg:wordpress/plugin/network-tools",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "twentytwentyfive",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.2",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:twentytwentyfive",
+                "catalogKey": "wordpress:theme:twentytwentyfive",
+                "purl": "pkg:wordpress/theme/twentytwentyfive",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "own-place",
+      "note": "The key depends only on the own place of an extension, never on what lies beside it: a file foo.php beside a folder foo/ (foo.php and foo, both with the package URL of foo, the file uncertain); the same slug in plugins and mu-plugins (redirection and mu-plugins/redirection.php); a file in mu-plugins without a header (no package URL); a folder in mu-plugins (mu-plugins/loader); a plugin and a theme of the same slug; Update URI of another host and false (other).",
+      "candidates": [
+        "var/www/edge"
+      ],
+      "files": {
+        "var/www/edge/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/edge/wp-content/plugins/foo/foo.php": "<?php\n/**\n * Plugin Name: Foo\n * Version: 2.0\n */\n\n",
+        "var/www/edge/wp-content/plugins/foo.php": "<?php\n/**\n * Plugin Name: Foo Single\n * Version: 1.0\n */\n\n",
+        "var/www/edge/wp-content/plugins/redirection/redirection.php": "<?php\n/**\n * Plugin Name: Redirection\n * Version: 5.5.1\n */\n\n",
+        "var/www/edge/wp-content/plugins/flavor/flavor.php": "<?php\n/**\n * Plugin Name: Flavor Tools\n * Version: 1.1\n */\n\n",
+        "var/www/edge/wp-content/plugins/forms-fork/forms-fork.php": "<?php\n/**\n * Plugin Name: Forms Fork\n * Version: 4.0.0\n * Update URI: https://updates.example.com/forms-fork/\n */\n\n",
+        "var/www/edge/wp-content/plugins/quiet/quiet.php": "<?php\n/**\n * Plugin Name: Quiet\n * Version: 0.3\n * Update URI: false\n */\n\n",
+        "var/www/edge/wp-content/mu-plugins/redirection.php": "<?php\n/**\n * Plugin Name: Redirection Loader\n * Version: 0.9\n */\n\n",
+        "var/www/edge/wp-content/mu-plugins/disable-comments.php": "<?php\nadd_filter( 'comments_open', '__return_false' );\n",
+        "var/www/edge/wp-content/mu-plugins/loader/loader.php": "<?php\n/**\n * Plugin Name: Loader\n * Version: 1.0.0\n */\n\n",
+        "var/www/edge/wp-content/themes/flavor/style.css": "/*\nTheme Name: Flavor\nVersion: 3.0\n*/\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/edge",
+          "cms": "wordpress",
+          "root": "var/www/edge",
+          "content": "var/www/edge/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "mu-plugins",
+                "name": "disable-comments.php",
+                "form": "file",
+                "header": false,
+                "updateUri": null
+              },
+              "version": null,
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:mu-plugins/disable-comments.php",
+                "catalogKey": "wordpress:plugin:disable-comments",
+                "purl": null,
+                "versionScheme": "php",
+                "form": "file",
+                "reasons": [
+                  "mu_plugin_without_header"
+                ]
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "mu-plugins",
+                "name": "loader",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:mu-plugins/loader",
+                "catalogKey": "wordpress:plugin:loader",
+                "purl": "pkg:wordpress/plugin/loader",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "mu-plugins",
+                "name": "redirection.php",
+                "form": "file",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "0.9",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:mu-plugins/redirection.php",
+                "catalogKey": "wordpress:plugin:redirection",
+                "purl": "pkg:wordpress/plugin/redirection",
+                "versionScheme": "php",
+                "form": "file",
+                "reasons": [
+                  "single_file"
+                ]
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "flavor",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.1",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:flavor",
+                "catalogKey": "wordpress:plugin:flavor",
+                "purl": "pkg:wordpress/plugin/flavor",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "foo",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "2.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:foo",
+                "catalogKey": "wordpress:plugin:foo",
+                "purl": "pkg:wordpress/plugin/foo",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "foo.php",
+                "form": "file",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:foo.php",
+                "catalogKey": "wordpress:plugin:foo",
+                "purl": "pkg:wordpress/plugin/foo",
+                "versionScheme": "php",
+                "form": "file",
+                "reasons": [
+                  "single_file"
+                ]
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "forms-fork",
+                "form": "folder",
+                "header": true,
+                "updateUri": "other"
+              },
+              "version": "4.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:forms-fork",
+                "catalogKey": "wordpress:plugin:forms-fork",
+                "purl": "pkg:wordpress/plugin/forms-fork",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "quiet",
+                "form": "folder",
+                "header": true,
+                "updateUri": "other"
+              },
+              "version": "0.3",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:quiet",
+                "catalogKey": "wordpress:plugin:quiet",
+                "purl": "pkg:wordpress/plugin/quiet",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "redirection",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "5.5.1",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:redirection",
+                "catalogKey": "wordpress:plugin:redirection",
+                "purl": "pkg:wordpress/plugin/redirection",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "flavor",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "3.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:flavor",
+                "catalogKey": "wordpress:theme:flavor",
+                "purl": "pkg:wordpress/theme/flavor",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "several-headers",
+      "note": "Several files with a header in one folder are one extension: the version of <folder>.php; without it, of the only file with a header, else the version all share, else unknown. A folder without a header is reported with an unknown version. Neither lowers the status: the target stays read.",
+      "candidates": [
+        "var/www/many"
+      ],
+      "files": {
+        "var/www/many/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/many/wp-content/plugins/toolkit/a-extra.php": "<?php\n/**\n * Plugin Name: Toolkit Extra\n * Version: 9.0\n */\n\n",
+        "var/www/many/wp-content/plugins/toolkit/toolkit.php": "<?php\n/**\n * Plugin Name: Toolkit\n * Version: 3.1\n */\n\n",
+        "var/www/many/wp-content/plugins/toolkit/zz.php": "<?php\n/**\n * Plugin Name: Toolkit Late\n * Version: 9.1\n */\n\n",
+        "var/www/many/wp-content/plugins/kit/beta.php": "<?php\n/**\n * Plugin Name: Kit Beta\n * Version: 1.0.1\n */\n\n",
+        "var/www/many/wp-content/plugins/kit/alpha.php": "<?php\n/**\n * Plugin Name: Kit\n * Version: 1.0.0\n */\n\n",
+        "var/www/many/wp-content/plugins/nohead/main.php": "<?php\nrequire __DIR__ . '/lib.php';\n",
+        "var/www/many/wp-content/plugins/nohead/readme.txt": "=== Nohead ===\n",
+        "var/www/many/wp-content/plugins/twins/one.php": "<?php\n/**\n * Plugin Name: Twins One\n * Version: 2.2.0\n */\n\n",
+        "var/www/many/wp-content/plugins/twins/two.php": "<?php\n/**\n * Plugin Name: Twins Two\n * Version: 2.2.0\n */\n\n",
+        "var/www/many/wp-content/plugins/addon/addon-pro.php": "<?php\n/**\n * Plugin Name: Addon Pro\n * Version: 1.4\n * Update URI: https://updates.example.com/addon/\n */\n\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/many",
+          "cms": "wordpress",
+          "root": "var/www/many",
+          "content": "var/www/many/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "addon",
+                "form": "folder",
+                "header": true,
+                "updateUri": "other"
+              },
+              "version": "1.4",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:addon",
+                "catalogKey": "wordpress:plugin:addon",
+                "purl": "pkg:wordpress/plugin/addon",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "kit",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": null,
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:kit",
+                "catalogKey": "wordpress:plugin:kit",
+                "purl": "pkg:wordpress/plugin/kit",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "nohead",
+                "form": "folder",
+                "header": false,
+                "updateUri": null
+              },
+              "version": null,
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:nohead",
+                "catalogKey": "wordpress:plugin:nohead",
+                "purl": "pkg:wordpress/plugin/nohead",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "toolkit",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "3.1",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:toolkit",
+                "catalogKey": "wordpress:plugin:toolkit",
+                "purl": "pkg:wordpress/plugin/toolkit",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "twins",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "2.2.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:twins",
+                "catalogKey": "wordpress:plugin:twins",
+                "purl": "pkg:wordpress/plugin/twins",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two-installations",
+      "note": "Two installations on one host are two applications with a key each.",
+      "candidates": [
+        "var/www/one",
+        "var/www/two"
+      ],
+      "files": {
+        "var/www/one/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/one/wp-content/plugins/alpha-tools/alpha-tools.php": "<?php\n/**\n * Plugin Name: Alpha-Tools\n * Version: 1.0.0\n */\n\n",
+        "var/www/two/wp-includes/version.php": "<?php\n$wp_version = '7.1.4';\n$wp_db_version = 60000;\n",
+        "var/www/two/wp-content/plugins/beta-tools/beta-tools.php": "<?php\n/**\n * Plugin Name: Beta-Tools\n * Version: 1.0.0\n */\n\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/one",
+          "cms": "wordpress",
+          "root": "var/www/one",
+          "content": "var/www/one/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "alpha-tools",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:alpha-tools",
+                "catalogKey": "wordpress:plugin:alpha-tools",
+                "purl": "pkg:wordpress/plugin/alpha-tools",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            }
+          ]
+        },
+        {
+          "application": "var/www/two",
+          "cms": "wordpress",
+          "root": "var/www/two",
+          "content": "var/www/two/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.1.4",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "beta-tools",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:beta-tools",
+                "catalogKey": "wordpress:plugin:beta-tools",
+                "purl": "pkg:wordpress/plugin/beta-tools",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "one-root-three-ways",
+      "note": "The same root over three candidates and over a link counts once (by device and inode); the application is the deepest candidate that holds the content directory.",
+      "candidates": [
+        "var/www",
+        "var/www/blog",
+        "srv/blog-link"
+      ],
+      "links": {
+        "srv/blog-link": "var/www/blog"
+      },
+      "files": {
+        "var/www/blog/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/blog/wp-content/plugins/gamma-tools/gamma-tools.php": "<?php\n/**\n * Plugin Name: Gamma-Tools\n * Version: 1.0.0\n */\n\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/blog",
+          "cms": "wordpress",
+          "root": "var/www/blog",
+          "content": "var/www/blog/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "gamma-tools",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:gamma-tools",
+                "catalogKey": "wordpress:plugin:gamma-tools",
+                "purl": "pkg:wordpress/plugin/gamma-tools",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "plugins-link-outside",
+      "note": "plugins is a link whose real path leaves the installation: target partial; what lies inside is reported (themes and mu-plugins), nothing behind the link.",
+      "candidates": [
+        "var/www/linked"
+      ],
+      "links": {
+        "var/www/linked/wp-content/plugins": "opt/shared-plugins"
+      },
+      "files": {
+        "var/www/linked/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "opt/shared-plugins/delta-tools/delta-tools.php": "<?php\n/**\n * Plugin Name: Delta Tools\n * Version: 1.0.0\n */\n\n",
+        "var/www/linked/wp-content/themes/twentytwentyfive/style.css": "/*\nTheme Name: Twenty Twenty-Five\nVersion: 1.2\n*/\n",
+        "var/www/linked/wp-content/mu-plugins/site-rules.php": "<?php\n/**\n * Plugin Name: Site Rules\n * Version: 1.0.0\n */\n\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/linked",
+          "cms": "wordpress",
+          "root": "var/www/linked",
+          "content": "var/www/linked/wp-content",
+          "target": "partial",
+          "reasons": [
+            "link_outside"
+          ],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "mu-plugins",
+                "name": "site-rules.php",
+                "form": "file",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:mu-plugins/site-rules.php",
+                "catalogKey": "wordpress:plugin:site-rules",
+                "purl": "pkg:wordpress/plugin/site-rules",
+                "versionScheme": "php",
+                "form": "file",
+                "reasons": [
+                  "single_file"
+                ]
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "twentytwentyfive",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.2",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:twentytwentyfive",
+                "catalogKey": "wordpress:theme:twentytwentyfive",
+                "purl": "pkg:wordpress/theme/twentytwentyfive",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "plugin-folder-link-outside",
+      "note": "One plugin folder is a link outside: left out and counted (truncated); a folder name outside the form is counted too; the others are reported.",
+      "candidates": [
+        "var/www/partly"
+      ],
+      "links": {
+        "var/www/partly/wp-content/plugins/linked": "opt/elsewhere/linked"
+      },
+      "files": {
+        "var/www/partly/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "opt/elsewhere/linked/linked.php": "<?php\n/**\n * Plugin Name: Linked\n * Version: 1.0.0\n */\n\n",
+        "var/www/partly/wp-content/plugins/-dash-first/main.php": "<?php\n/**\n * Plugin Name: Dash\n * Version: 1.0.0\n */\n\n",
+        "var/www/partly/wp-content/plugins/epsilon-tools/epsilon-tools.php": "<?php\n/**\n * Plugin Name: Epsilon Tools\n * Version: 2.2\n */\n\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/partly",
+          "cms": "wordpress",
+          "root": "var/www/partly",
+          "content": "var/www/partly/wp-content",
+          "target": "truncated",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "epsilon-tools",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "2.2",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:epsilon-tools",
+                "catalogKey": "wordpress:plugin:epsilon-tools",
+                "purl": "pkg:wordpress/plugin/epsilon-tools",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no-content",
+      "note": "A core without any content directory: the core is reported, the target is partial.",
+      "candidates": [
+        "var/www/bare"
+      ],
+      "files": {
+        "var/www/bare/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/bare/wp-admin/index.php": "<?php\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/bare",
+          "cms": "wordpress",
+          "root": "var/www/bare",
+          "content": null,
+          "target": "partial",
+          "reasons": [
+            "no_content_dir"
+          ],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": []
+        }
+      ]
+    },
+    {
+      "name": "development-core",
+      "note": "A development state of the core is no version in the form of the rules: version unknown.",
+      "candidates": [
+        "var/www/dev"
+      ],
+      "files": {
+        "var/www/dev/wp-includes/version.php": "<?php\n$wp_version = '7.3-alpha-65762-src';\n$wp_db_version = 60000;\n",
+        "var/www/dev/wp-content/themes/twentytwentyfive/style.css": "/*\nTheme Name: Twenty Twenty-Five\nVersion: 1.2\n*/\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/dev",
+          "cms": "wordpress",
+          "root": "var/www/dev",
+          "content": "var/www/dev/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": null,
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "twentytwentyfive",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.2",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:twentytwentyfive",
+                "catalogKey": "wordpress:theme:twentytwentyfive",
+                "purl": "pkg:wordpress/theme/twentytwentyfive",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cms-switched-off",
+      "note": "discovery_cms_off: the search reads no CMS. The application is found by its lockfile; the core comes from the package of type wordpress-core; the target is not_collected, no extension.",
+      "candidates": [
+        "srv/shop-blog/web",
+        "srv/shop-blog",
+        "srv"
+      ],
+      "config": {
+        "discovery_cms_off": true
+      },
+      "files": {
+        "srv/shop-blog/composer.json": "{\n  \"name\": \"example/shop-blog\",\n  \"type\": \"project\"\n}\n",
+        "srv/shop-blog/composer.lock": "{\n  \"packages\": [\n    {\n      \"name\": \"composer/installers\",\n      \"version\": \"v2.3.0\",\n      \"type\": \"composer-plugin\"\n    },\n    {\n      \"name\": \"roots/wordpress\",\n      \"version\": \"7.2\",\n      \"type\": \"metapackage\"\n    },\n    {\n      \"name\": \"roots/wordpress-no-content\",\n      \"version\": \"7.2\",\n      \"type\": \"wordpress-core\"\n    },\n    {\n      \"name\": \"roots/bedrock-autoloader\",\n      \"version\": \"1.1.0\",\n      \"type\": \"wordpress-muplugin\"\n    },\n    {\n      \"name\": \"wpackagist-plugin/wordpress-seo\",\n      \"version\": \"24.1\",\n      \"type\": \"wordpress-plugin\"\n    },\n    {\n      \"name\": \"wp-plugin/safe-svg\",\n      \"version\": \"2.3.1\",\n      \"type\": \"wordpress-plugin\"\n    },\n    {\n      \"name\": \"acme/forms-pro\",\n      \"version\": \"3.0.0\",\n      \"type\": \"wordpress-plugin\",\n      \"extra\": {\n        \"installer-name\": \"forms-pro-custom\"\n      }\n    },\n    {\n      \"name\": \"wpackagist-theme/twentytwentyfive\",\n      \"version\": \"1.2\",\n      \"type\": \"wordpress-theme\"\n    },\n    {\n      \"name\": \"roots/wp-config\",\n      \"version\": \"1.0.0\",\n      \"type\": \"library\"\n    }\n  ],\n  \"packages-dev\": []\n}\n",
+        "srv/shop-blog/config/application.php": "<?php\n// marker-config-never-read\n",
+        "srv/shop-blog/web/index.php": "<?php\nrequire __DIR__ . '/wp/wp-blog-header.php';\n",
+        "srv/shop-blog/web/wp-config.php": "<?php\n// marker-wp-config-never-read\ndefine( 'DB_NAME', 'marker-wp-config-never-read' );\n",
+        "srv/shop-blog/web/wp/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "srv/shop-blog/web/app/plugins/wordpress-seo/wp-seo.php": "<?php\n/**\n * Plugin Name: Yoast SEO\n * Version: 24.1\n */\n\n",
+        "srv/shop-blog/web/app/plugins/safe-svg/safe-svg.php": "<?php\n/**\n * Plugin Name: Safe SVG\n * Version: 2.3.1\n */\n\n",
+        "srv/shop-blog/web/app/plugins/forms-pro-custom/forms-pro.php": "<?php\n/**\n * Plugin Name: Forms Pro\n * Version: 3.0.0\n */\n\n",
+        "srv/shop-blog/web/app/mu-plugins/bedrock-autoloader/bedrock-autoloader.php": "<?php\n/**\n * Plugin Name: Bedrock Autoloader\n * Version: 1.1.0\n */\n\n",
+        "srv/shop-blog/web/app/mu-plugins/disallow-indexing.php": "<?php\n/**\n * Plugin Name: Disallow Indexing\n * Version: 2.0.0\n */\n\n",
+        "srv/shop-blog/web/app/themes/twentytwentyfive/style.css": "/*\nTheme Name: Twenty Twenty-Five\nVersion: 1.2\n*/\n",
+        "srv/shop-blog/web/app/uploads/2026/notes.txt": "upload\n"
+      },
+      "expect": [
+        {
+          "application": "srv/shop-blog",
+          "cms": "wordpress",
+          "root": null,
+          "content": null,
+          "target": "not_collected",
+          "reasons": [],
+          "core": {
+            "source": "lockfile",
+            "composerName": "roots/wordpress-no-content",
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": []
+        }
+      ]
+    },
+    {
+      "name": "shopware",
+      "note": "Shopware: the installation is the directory whose composer.lock names shopware/core, the core. Plugins in custom/plugins and custom/static-plugins (technical name: last part of the class, else the folder), apps in custom/apps (name equal to the folder). A store package of the lockfile and a folder of the same technical name have one key. A package URL only from a stated Composer name: apps and plugins without one have none.",
+      "candidates": [
+        "var/www/shop/public",
+        "var/www/shop"
+      ],
+      "files": {
+        "var/www/shop/composer.json": "{\n  \"name\": \"example/shop\",\n  \"type\": \"project\"\n}\n",
+        "var/www/shop/composer.lock": "{\n  \"packages\": [\n    {\n      \"name\": \"shopware/core\",\n      \"version\": \"6.7.16\",\n      \"type\": \"symfony-bundle\"\n    },\n    {\n      \"name\": \"shopware/storefront\",\n      \"version\": \"6.7.16\",\n      \"type\": \"symfony-bundle\"\n    },\n    {\n      \"name\": \"shopware/administration\",\n      \"version\": \"6.7.16\",\n      \"type\": \"symfony-bundle\"\n    },\n    {\n      \"name\": \"store.shopware.com/swagplatformsecurity\",\n      \"version\": \"4.0.21\",\n      \"type\": \"shopware-platform-plugin\",\n      \"extra\": {\n        \"shopware-plugin-class\": \"Swag\\\\Security\\\\SwagPlatformSecurity\"\n      }\n    },\n    {\n      \"name\": \"swag/paypal\",\n      \"version\": \"10.2.0\",\n      \"type\": \"shopware-platform-plugin\",\n      \"extra\": {\n        \"shopware-plugin-class\": \"Swag\\\\PayPal\\\\SwagPayPal\"\n      }\n    },\n    {\n      \"name\": \"symfony/http-kernel\",\n      \"version\": \"v7.3.4\",\n      \"type\": \"library\"\n    }\n  ],\n  \"packages-dev\": []\n}\n",
+        "var/www/shop/.env": "MARKER=env-never-read\n",
+        "var/www/shop/public/index.php": "<?php\n",
+        "var/www/shop/custom/plugins/AcmeTheme/composer.json": "{\n  \"name\": \"acme/theme-plugin\",\n  \"type\": \"shopware-platform-plugin\",\n  \"version\": \"1.4.0\",\n  \"extra\": {\n    \"shopware-plugin-class\": \"Acme\\\\Theme\\\\AcmeTheme\"\n  }\n}\n",
+        "var/www/shop/custom/plugins/SwagPlatformSecurity/composer.json": "{\n  \"name\": \"swag/platform-security\",\n  \"type\": \"shopware-platform-plugin\",\n  \"version\": \"4.0.21\",\n  \"extra\": {\n    \"shopware-plugin-class\": \"Swag\\\\Security\\\\SwagPlatformSecurity\"\n  }\n}\n",
+        "var/www/shop/custom/plugins/LegacyHelper/composer.json": "{\n  \"type\": \"shopware-platform-plugin\",\n  \"version\": \"0.9.0\"\n}\n",
+        "var/www/shop/custom/static-plugins/AcmeCheckout/composer.json": "{\n  \"name\": \"acme/checkout\",\n  \"type\": \"shopware-platform-plugin\",\n  \"version\": \"2.0.0\",\n  \"extra\": {\n    \"shopware-plugin-class\": \"Acme\\\\Checkout\\\\AcmeCheckout\"\n  }\n}\n",
+        "var/www/shop/custom/apps/AcmeConnector/manifest.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest>\n  <meta>\n    <name>AcmeConnector</name>\n    <label>AcmeConnector</label>\n    <version>1.2.0</version>\n    <author>Example Vendor</author>\n  </meta>\n</manifest>\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/shop",
+          "cms": "shopware",
+          "root": "var/www/shop",
+          "content": null,
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "lockfile",
+            "composerName": "shopware/core",
+            "version": "6.7.16",
+            "declared": [],
+            "productKey": "shopware",
+            "purl": "pkg:composer/shopware/core",
+            "versionScheme": "composer"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "shopware",
+                "source": "directory",
+                "place": "apps",
+                "name": "AcmeConnector",
+                "header": true,
+                "composerName": null
+              },
+              "version": "1.2.0",
+              "identity": {
+                "instanceKey": "ext:shopware:app:acmeconnector",
+                "catalogKey": "shopware:app:acmeconnector",
+                "purl": null,
+                "versionScheme": "composer",
+                "form": null,
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "shopware",
+                "source": "directory",
+                "place": "custom-plugins",
+                "name": "AcmeTheme",
+                "header": true,
+                "composerName": "acme/theme-plugin"
+              },
+              "version": "1.4.0",
+              "identity": {
+                "instanceKey": "ext:shopware:plugin:acmetheme",
+                "catalogKey": "shopware:plugin:acmetheme",
+                "purl": "pkg:composer/acme/theme-plugin",
+                "versionScheme": "composer",
+                "form": null,
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "shopware",
+                "source": "directory",
+                "place": "custom-plugins",
+                "name": "LegacyHelper",
+                "header": true,
+                "composerName": null
+              },
+              "version": "0.9.0",
+              "identity": {
+                "instanceKey": "ext:shopware:plugin:legacyhelper",
+                "catalogKey": "shopware:plugin:legacyhelper",
+                "purl": null,
+                "versionScheme": "composer",
+                "form": null,
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "shopware",
+                "source": "directory",
+                "place": "custom-plugins",
+                "name": "SwagPlatformSecurity",
+                "header": true,
+                "composerName": "swag/platform-security"
+              },
+              "version": "4.0.21",
+              "identity": {
+                "instanceKey": "ext:shopware:plugin:swagplatformsecurity",
+                "catalogKey": "shopware:plugin:swagplatformsecurity",
+                "purl": "pkg:composer/swag/platform-security",
+                "versionScheme": "composer",
+                "form": null,
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "shopware",
+                "source": "directory",
+                "place": "static-plugins",
+                "name": "AcmeCheckout",
+                "header": true,
+                "composerName": "acme/checkout"
+              },
+              "version": "2.0.0",
+              "identity": {
+                "instanceKey": "ext:shopware:plugin:acmecheckout",
+                "catalogKey": "shopware:plugin:acmecheckout",
+                "purl": "pkg:composer/acme/checkout",
+                "versionScheme": "composer",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ],
+          "lockfileExtensions": [
+            {
+              "facts": {
+                "cms": "shopware",
+                "source": "lockfile",
+                "composerName": "store.shopware.com/swagplatformsecurity",
+                "composerType": "shopware-platform-plugin",
+                "installerName": null,
+                "shopwarePluginClass": "Swag\\Security\\SwagPlatformSecurity"
+              },
+              "version": "4.0.21",
+              "identity": {
+                "instanceKey": "ext:shopware:plugin:swagplatformsecurity",
+                "catalogKey": "shopware:plugin:swagplatformsecurity",
+                "purl": "pkg:composer/store.shopware.com/swagplatformsecurity",
+                "versionScheme": "composer",
+                "form": null,
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "shopware",
+                "source": "lockfile",
+                "composerName": "swag/paypal",
+                "composerType": "shopware-platform-plugin",
+                "installerName": null,
+                "shopwarePluginClass": "Swag\\PayPal\\SwagPayPal"
+              },
+              "version": "10.2.0",
+              "identity": {
+                "instanceKey": "ext:shopware:plugin:swagpaypal",
+                "catalogKey": "shopware:plugin:swagpaypal",
+                "purl": "pkg:composer/swag/paypal",
+                "versionScheme": "composer",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "shopware-platform",
+      "note": "An older Shopware with shopware/platform and without shopware/core: platform is the core.",
+      "candidates": [
+        "var/www/oldshop"
+      ],
+      "files": {
+        "var/www/oldshop/composer.lock": "{\n  \"packages\": [\n    {\n      \"name\": \"shopware/platform\",\n      \"version\": \"6.4.20\",\n      \"type\": \"library\"\n    },\n    {\n      \"name\": \"shopware/recovery\",\n      \"version\": \"6.4.20\",\n      \"type\": \"library\"\n    }\n  ],\n  \"packages-dev\": []\n}\n",
+        "var/www/oldshop/custom/plugins/AcmeLegacy/composer.json": "{\n  \"name\": \"acme/legacy\",\n  \"type\": \"shopware-platform-plugin\",\n  \"version\": \"1.0.0\",\n  \"extra\": {\n    \"shopware-plugin-class\": \"Acme\\\\Legacy\\\\AcmeLegacy\"\n  }\n}\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/oldshop",
+          "cms": "shopware",
+          "root": "var/www/oldshop",
+          "content": null,
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "lockfile",
+            "composerName": "shopware/platform",
+            "version": "6.4.20",
+            "declared": [],
+            "productKey": "shopware",
+            "purl": "pkg:composer/shopware/platform",
+            "versionScheme": "composer"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "shopware",
+                "source": "directory",
+                "place": "custom-plugins",
+                "name": "AcmeLegacy",
+                "header": true,
+                "composerName": "acme/legacy"
+              },
+              "version": "1.0.0",
+              "identity": {
+                "instanceKey": "ext:shopware:plugin:acmelegacy",
+                "catalogKey": "shopware:plugin:acmelegacy",
+                "purl": "pkg:composer/acme/legacy",
+                "versionScheme": "composer",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "shopware-app-name",
+      "note": "An app whose name in manifest.xml differs from its folder is counted and left out (truncated).",
+      "candidates": [
+        "var/www/appshop"
+      ],
+      "files": {
+        "var/www/appshop/composer.lock": "{\n  \"packages\": [\n    {\n      \"name\": \"shopware/core\",\n      \"version\": \"6.6.10\",\n      \"type\": \"symfony-bundle\"\n    }\n  ],\n  \"packages-dev\": []\n}\n",
+        "var/www/appshop/custom/apps/GoodApp/manifest.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest>\n  <meta>\n    <name>GoodApp</name>\n    <label>GoodApp</label>\n    <version>3.0.0</version>\n    <author>Example Vendor</author>\n  </meta>\n</manifest>\n",
+        "var/www/appshop/custom/apps/FolderName/manifest.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest>\n  <meta>\n    <name>OtherName</name>\n    <label>OtherName</label>\n    <version>1.0.0</version>\n    <author>Example Vendor</author>\n  </meta>\n</manifest>\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/appshop",
+          "cms": "shopware",
+          "root": "var/www/appshop",
+          "content": null,
+          "target": "truncated",
+          "reasons": [],
+          "core": {
+            "source": "lockfile",
+            "composerName": "shopware/core",
+            "version": "6.6.10",
+            "declared": [],
+            "productKey": "shopware",
+            "purl": "pkg:composer/shopware/core",
+            "versionScheme": "composer"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "shopware",
+                "source": "directory",
+                "place": "apps",
+                "name": "GoodApp",
+                "header": true,
+                "composerName": null
+              },
+              "version": "3.0.0",
+              "identity": {
+                "instanceKey": "ext:shopware:app:goodapp",
+                "catalogKey": "shopware:app:goodapp",
+                "purl": null,
+                "versionScheme": "composer",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "deploy-shared",
+      "note": "A deployment: current links to releases/1, where WordPress lies; wp-content/plugins and uploads link to shared. The discovery finds the installation through current (it never enters releases or shared by itself; paths below are real paths, the key comes from current). plugins leaves the installation: partial with link_outside; themes and mu-plugins are reported, plugins not; nothing in shared, no older release and no wp-config.php is opened.",
+      "candidates": [
+        "var/www/site/current",
+        "var/www/site",
+        "var/www"
+      ],
+      "links": {
+        "var/www/site/current": "var/www/site/releases/1",
+        "var/www/site/releases/1/wp-content/plugins": "var/www/site/shared/plugins",
+        "var/www/site/releases/1/wp-content/uploads": "var/www/site/shared/uploads"
+      },
+      "files": {
+        "var/www/site/releases/0/wp-includes/version.php": "<?php\n$wp_version = '7.1.4';\n$wp_db_version = 60000;\n",
+        "var/www/site/releases/0/wp-content/plugins/old-tools/old-tools.php": "<?php\n/**\n * Plugin Name: Old Tools\n * Version: 0.1.0\n */\n\n",
+        "var/www/site/releases/1/index.php": "<?php\nrequire __DIR__ . '/wp-blog-header.php';\n",
+        "var/www/site/releases/1/wp-config.php": "<?php\n// marker-wp-config-never-read\ndefine( 'DB_NAME', 'marker-wp-config-never-read' );\n",
+        "var/www/site/releases/1/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/site/releases/1/wp-content/themes/twentytwentyfive/style.css": "/*\nTheme Name: Twenty Twenty-Five\nVersion: 1.2\n*/\n",
+        "var/www/site/releases/1/wp-content/mu-plugins/site-loader.php": "<?php\n/**\n * Plugin Name: Site Loader\n * Version: 1.0.0\n */\n\n",
+        "var/www/site/shared/wp-config.php": "<?php\n// marker-wp-config-never-read\ndefine( 'DB_NAME', 'marker-wp-config-never-read' );\n",
+        "var/www/site/shared/uploads/2026/x.php": "<?php\n/**\n * Plugin Name: Not a plugin in uploads\n * Version: 9.9\n */\n\n",
+        "var/www/site/shared/plugins/akismet/akismet.php": "<?php\n/**\n * Plugin Name: Akismet Anti-spam: Spam Protection\n * Version: 5.3\n */\n\n"
+      },
+      "neverOpened": [
+        "var/www/site/shared/wp-config.php",
+        "var/www/site/shared/uploads/2026/x.php",
+        "var/www/site/releases/1/wp-config.php",
+        "var/www/site/releases/0/wp-includes/version.php",
+        "var/www/site/releases/0/wp-content/plugins/old-tools/old-tools.php",
+        "var/www/site/shared/plugins/akismet/akismet.php"
+      ],
+      "expect": [
+        {
+          "application": "var/www/site/releases/1",
+          "cms": "wordpress",
+          "root": "var/www/site/releases/1",
+          "content": "var/www/site/releases/1/wp-content",
+          "target": "partial",
+          "reasons": [
+            "link_outside"
+          ],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "mu-plugins",
+                "name": "site-loader.php",
+                "form": "file",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:mu-plugins/site-loader.php",
+                "catalogKey": "wordpress:plugin:site-loader",
+                "purl": "pkg:wordpress/plugin/site-loader",
+                "versionScheme": "php",
+                "form": "file",
+                "reasons": [
+                  "single_file"
+                ]
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "twentytwentyfive",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.2",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:twentytwentyfive",
+                "catalogKey": "wordpress:theme:twentytwentyfive",
+                "purl": "pkg:wordpress/theme/twentytwentyfive",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "deploy-shared-named",
+      "note": "As deploy-shared, with cms_content_dirs naming shared: the link of plugins ends in a released directory and counts as inside; the plugins in shared are read (only their heads), uploads and wp-config.php in shared stay closed, shared itself is not listed.",
+      "candidates": [
+        "var/www/site/current",
+        "var/www/site",
+        "var/www"
+      ],
+      "config": {
+        "cms_content_dirs": [
+          "var/www/site/shared"
+        ]
+      },
+      "links": {
+        "var/www/site/current": "var/www/site/releases/1",
+        "var/www/site/releases/1/wp-content/plugins": "var/www/site/shared/plugins",
+        "var/www/site/releases/1/wp-content/uploads": "var/www/site/shared/uploads"
+      },
+      "files": {
+        "var/www/site/releases/0/wp-includes/version.php": "<?php\n$wp_version = '7.1.4';\n$wp_db_version = 60000;\n",
+        "var/www/site/releases/0/wp-content/plugins/old-tools/old-tools.php": "<?php\n/**\n * Plugin Name: Old Tools\n * Version: 0.1.0\n */\n\n",
+        "var/www/site/releases/1/index.php": "<?php\nrequire __DIR__ . '/wp-blog-header.php';\n",
+        "var/www/site/releases/1/wp-config.php": "<?php\n// marker-wp-config-never-read\ndefine( 'DB_NAME', 'marker-wp-config-never-read' );\n",
+        "var/www/site/releases/1/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/site/releases/1/wp-content/themes/twentytwentyfive/style.css": "/*\nTheme Name: Twenty Twenty-Five\nVersion: 1.2\n*/\n",
+        "var/www/site/releases/1/wp-content/mu-plugins/site-loader.php": "<?php\n/**\n * Plugin Name: Site Loader\n * Version: 1.0.0\n */\n\n",
+        "var/www/site/shared/wp-config.php": "<?php\n// marker-wp-config-never-read\ndefine( 'DB_NAME', 'marker-wp-config-never-read' );\n",
+        "var/www/site/shared/uploads/2026/x.php": "<?php\n/**\n * Plugin Name: Not a plugin in uploads\n * Version: 9.9\n */\n\n",
+        "var/www/site/shared/plugins/akismet/akismet.php": "<?php\n/**\n * Plugin Name: Akismet Anti-spam: Spam Protection\n * Version: 5.3\n */\n\n"
+      },
+      "neverOpened": [
+        "var/www/site/shared/wp-config.php",
+        "var/www/site/shared/uploads/2026/x.php",
+        "var/www/site/releases/1/wp-config.php",
+        "var/www/site/releases/0/wp-includes/version.php",
+        "var/www/site/releases/0/wp-content/plugins/old-tools/old-tools.php"
+      ],
+      "discovery": {
+        "status": "read",
+        "reasons": []
+      },
+      "expect": [
+        {
+          "application": "var/www/site/releases/1",
+          "cms": "wordpress",
+          "root": "var/www/site/releases/1",
+          "content": "var/www/site/releases/1/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "mu-plugins",
+                "name": "site-loader.php",
+                "form": "file",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:mu-plugins/site-loader.php",
+                "catalogKey": "wordpress:plugin:site-loader",
+                "purl": "pkg:wordpress/plugin/site-loader",
+                "versionScheme": "php",
+                "form": "file",
+                "reasons": [
+                  "single_file"
+                ]
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "twentytwentyfive",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.2",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:twentytwentyfive",
+                "catalogKey": "wordpress:theme:twentytwentyfive",
+                "purl": "pkg:wordpress/theme/twentytwentyfive",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "akismet",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "5.3",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:akismet",
+                "catalogKey": "wordpress:plugin:akismet",
+                "purl": "pkg:wordpress/plugin/akismet",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "released-link-outside",
+      "note": "As deploy-shared-named, but shared/plugins is itself a link out of the released directory (to opt/elsewhere): a link that leaves it stays link_outside; partial, no plugins, themes and mu-plugins reported. No place of extensions is read through the entry of cms_content_dirs: it is not used, and the target discovery is partial with content_dir_unused.",
+      "candidates": [
+        "var/www/site/current",
+        "var/www/site",
+        "var/www"
+      ],
+      "config": {
+        "cms_content_dirs": [
+          "var/www/site/shared"
+        ]
+      },
+      "links": {
+        "var/www/site/current": "var/www/site/releases/1",
+        "var/www/site/releases/1/wp-content/plugins": "var/www/site/shared/plugins",
+        "var/www/site/releases/1/wp-content/uploads": "var/www/site/shared/uploads",
+        "var/www/site/shared/plugins": "opt/elsewhere/plugins"
+      },
+      "files": {
+        "var/www/site/releases/0/wp-includes/version.php": "<?php\n$wp_version = '7.1.4';\n$wp_db_version = 60000;\n",
+        "var/www/site/releases/0/wp-content/plugins/old-tools/old-tools.php": "<?php\n/**\n * Plugin Name: Old Tools\n * Version: 0.1.0\n */\n\n",
+        "var/www/site/releases/1/index.php": "<?php\nrequire __DIR__ . '/wp-blog-header.php';\n",
+        "var/www/site/releases/1/wp-config.php": "<?php\n// marker-wp-config-never-read\ndefine( 'DB_NAME', 'marker-wp-config-never-read' );\n",
+        "var/www/site/releases/1/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/site/releases/1/wp-content/themes/twentytwentyfive/style.css": "/*\nTheme Name: Twenty Twenty-Five\nVersion: 1.2\n*/\n",
+        "var/www/site/releases/1/wp-content/mu-plugins/site-loader.php": "<?php\n/**\n * Plugin Name: Site Loader\n * Version: 1.0.0\n */\n\n",
+        "var/www/site/shared/wp-config.php": "<?php\n// marker-wp-config-never-read\ndefine( 'DB_NAME', 'marker-wp-config-never-read' );\n",
+        "var/www/site/shared/uploads/2026/x.php": "<?php\n/**\n * Plugin Name: Not a plugin in uploads\n * Version: 9.9\n */\n\n",
+        "opt/elsewhere/plugins/far-tools/far-tools.php": "<?php\n/**\n * Plugin Name: Far Tools\n * Version: 1.0.0\n */\n\n"
+      },
+      "neverOpened": [
+        "var/www/site/shared/wp-config.php",
+        "var/www/site/shared/uploads/2026/x.php",
+        "var/www/site/releases/1/wp-config.php",
+        "var/www/site/releases/0/wp-includes/version.php",
+        "var/www/site/releases/0/wp-content/plugins/old-tools/old-tools.php",
+        "opt/elsewhere/plugins/far-tools/far-tools.php"
+      ],
+      "discovery": {
+        "status": "partial",
+        "reasons": [
+          "content_dir_unused"
+        ]
+      },
+      "expect": [
+        {
+          "application": "var/www/site/releases/1",
+          "cms": "wordpress",
+          "root": "var/www/site/releases/1",
+          "content": "var/www/site/releases/1/wp-content",
+          "target": "partial",
+          "reasons": [
+            "link_outside"
+          ],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "mu-plugins",
+                "name": "site-loader.php",
+                "form": "file",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:mu-plugins/site-loader.php",
+                "catalogKey": "wordpress:plugin:site-loader",
+                "purl": "pkg:wordpress/plugin/site-loader",
+                "versionScheme": "php",
+                "form": "file",
+                "reasons": [
+                  "single_file"
+                ]
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "twentytwentyfive",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.2",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:twentytwentyfive",
+                "catalogKey": "wordpress:theme:twentytwentyfive",
+                "purl": "pkg:wordpress/theme/twentytwentyfive",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "content-outside-pair",
+      "note": "WP_CONTENT_DIR outside the application, without a link: the pair {root, content} in cms_content_dirs gives the core its content directory (paths of the configuration relative to the root of the tree, made absolute by the test): read; plugins, mu-plugins and themes read there, uploads not.",
+      "candidates": [
+        "var/www/bare2"
+      ],
+      "config": {
+        "cms_content_dirs": [
+          {
+            "root": "var/www/bare2",
+            "content": "srv/bare2-content"
+          }
+        ]
+      },
+      "files": {
+        "var/www/bare2/index.php": "<?php\nrequire __DIR__ . '/wp-blog-header.php';\n",
+        "var/www/bare2/wp-config.php": "<?php\n// marker-wp-config-never-read\ndefine( 'DB_NAME', 'marker-wp-config-never-read' );\n",
+        "var/www/bare2/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/bare2/wp-admin/index.php": "<?php\n",
+        "srv/bare2-content/plugins/forms-pro/forms-pro.php": "<?php\n/**\n * Plugin Name: Forms Pro\n * Version: 3.0.0\n */\n\n",
+        "srv/bare2-content/themes/agency/style.css": "/*\nTheme Name: Agency\nVersion: 2.0\n*/\n",
+        "srv/bare2-content/mu-plugins/rules.php": "<?php\n/**\n * Plugin Name: Rules\n * Version: 1.0.0\n */\n\n",
+        "srv/bare2-content/uploads/2026/y.php": "<?php\n/**\n * Plugin Name: Not a plugin in uploads\n * Version: 9.9\n */\n\n"
+      },
+      "neverOpened": [
+        "var/www/bare2/wp-config.php",
+        "srv/bare2-content/uploads/2026/y.php"
+      ],
+      "discovery": {
+        "status": "read",
+        "reasons": []
+      },
+      "expect": [
+        {
+          "application": "var/www/bare2",
+          "cms": "wordpress",
+          "root": "var/www/bare2",
+          "content": "srv/bare2-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "mu-plugins",
+                "name": "rules.php",
+                "form": "file",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:mu-plugins/rules.php",
+                "catalogKey": "wordpress:plugin:rules",
+                "purl": "pkg:wordpress/plugin/rules",
+                "versionScheme": "php",
+                "form": "file",
+                "reasons": [
+                  "single_file"
+                ]
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "forms-pro",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "3.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:forms-pro",
+                "catalogKey": "wordpress:plugin:forms-pro",
+                "purl": "pkg:wordpress/plugin/forms-pro",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            },
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "themes",
+                "name": "agency",
+                "form": null,
+                "header": true,
+                "updateUri": null
+              },
+              "version": "2.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:theme:agency",
+                "catalogKey": "wordpress:theme:agency",
+                "purl": "pkg:wordpress/theme/agency",
+                "versionScheme": "php",
+                "form": null,
+                "reasons": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "content-outside-path",
+      "note": "As content-outside-pair with the bare path: no link ends there and no pair names a root, so the entry has no effect, loudly: the installation is partial with no_content_dir, the target discovery partial with content_dir_unused; nothing in the directory is opened.",
+      "candidates": [
+        "var/www/bare2"
+      ],
+      "config": {
+        "cms_content_dirs": [
+          "srv/bare2-content"
+        ]
+      },
+      "files": {
+        "var/www/bare2/index.php": "<?php\nrequire __DIR__ . '/wp-blog-header.php';\n",
+        "var/www/bare2/wp-config.php": "<?php\n// marker-wp-config-never-read\ndefine( 'DB_NAME', 'marker-wp-config-never-read' );\n",
+        "var/www/bare2/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/bare2/wp-admin/index.php": "<?php\n",
+        "srv/bare2-content/plugins/forms-pro/forms-pro.php": "<?php\n/**\n * Plugin Name: Forms Pro\n * Version: 3.0.0\n */\n\n",
+        "srv/bare2-content/themes/agency/style.css": "/*\nTheme Name: Agency\nVersion: 2.0\n*/\n",
+        "srv/bare2-content/mu-plugins/rules.php": "<?php\n/**\n * Plugin Name: Rules\n * Version: 1.0.0\n */\n\n",
+        "srv/bare2-content/uploads/2026/y.php": "<?php\n/**\n * Plugin Name: Not a plugin in uploads\n * Version: 9.9\n */\n\n"
+      },
+      "neverOpened": [
+        "var/www/bare2/wp-config.php",
+        "srv/bare2-content/uploads/2026/y.php",
+        "srv/bare2-content/plugins/forms-pro/forms-pro.php"
+      ],
+      "discovery": {
+        "status": "partial",
+        "reasons": [
+          "content_dir_unused"
+        ]
+      },
+      "expect": [
+        {
+          "application": "var/www/bare2",
+          "cms": "wordpress",
+          "root": "var/www/bare2",
+          "content": null,
+          "target": "partial",
+          "reasons": [
+            "no_content_dir"
+          ],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": []
+        }
+      ]
+    },
+    {
+      "name": "two-cores-one-root",
+      "note": "Two cores, var/www/b with its wp-content and var/www/b/wp without one: the second would take the content of the first; it is partial with content_shared and reports no extension, the first stays read.",
+      "candidates": [
+        "var/www/b",
+        "var/www/b/wp"
+      ],
+      "files": {
+        "var/www/b/wp-includes/version.php": "<?php\n$wp_version = '7.2';\n$wp_db_version = 60000;\n",
+        "var/www/b/wp-content/plugins/pb/pb.php": "<?php\n/**\n * Plugin Name: PB\n * Version: 1.0.0\n */\n\n",
+        "var/www/b/wp/wp-includes/version.php": "<?php\n$wp_version = '7.1.4';\n$wp_db_version = 60000;\n"
+      },
+      "expect": [
+        {
+          "application": "var/www/b",
+          "cms": "wordpress",
+          "root": "var/www/b",
+          "content": "var/www/b/wp-content",
+          "target": "read",
+          "reasons": [],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.2",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": [
+            {
+              "facts": {
+                "cms": "wordpress",
+                "source": "directory",
+                "place": "plugins",
+                "name": "pb",
+                "form": "folder",
+                "header": true,
+                "updateUri": null
+              },
+              "version": "1.0.0",
+              "identity": {
+                "instanceKey": "ext:wordpress:plugin:pb",
+                "catalogKey": "wordpress:plugin:pb",
+                "purl": "pkg:wordpress/plugin/pb",
+                "versionScheme": "php",
+                "form": "folder",
+                "reasons": []
+              }
+            }
+          ]
+        },
+        {
+          "application": "var/www/b/wp",
+          "cms": "wordpress",
+          "root": "var/www/b/wp",
+          "content": null,
+          "target": "partial",
+          "reasons": [
+            "content_shared"
+          ],
+          "core": {
+            "source": "version_file",
+            "composerName": null,
+            "version": "7.1.4",
+            "declared": [],
+            "productKey": "wordpress",
+            "purl": "pkg:wordpress/core/wordpress",
+            "versionScheme": "wordpress"
+          },
+          "extensions": []
+        }
+      ]
+    }
+  ]
+}

@@ -168,3 +168,35 @@ func TestRuleFilesThatAreAllowed(t *testing.T) {
 		}
 	}
 }
+
+// cms_content_dirs: a path, or a pair of root and content; never / or a directory of the system.
+func TestContentDirectories(t *testing.T) {
+	with := func(entries string) string {
+		return strings.Replace(valid, `"host_label": "web-01",`, `"host_label": "web-01", "cms_content_dirs": `+entries+`,`, 1)
+	}
+	cfg, err := Parse([]byte(with(`["/var/www/site/shared", {"root": "/var/www/bare", "content": "/srv/bare-content"}]`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ContentDir{{Content: "/var/www/site/shared"}, {Root: "/var/www/bare", Content: "/srv/bare-content"}}
+	if len(cfg.CMSContentDirs) != 2 || cfg.CMSContentDirs[0] != want[0] || cfg.CMSContentDirs[1] != want[1] {
+		t.Errorf("entries: %+v", cfg.CMSContentDirs)
+	}
+	for name, entries := range map[string]string{
+		"the root of the file system": `["/"]`,
+		"below /etc":                  `["/etc/wordpress"]`,
+		"/usr":                        `["/usr"]`,
+		"below /root":                 `["/root/site/wp-content"]`,
+		"a pair with /proc":           `[{"root": "/var/www/bare", "content": "/proc/self"}]`,
+		"a root below /sys":           `[{"root": "/sys/x", "content": "/srv/bare-content"}]`,
+		"a pair without content":      `[{"root": "/var/www/bare"}]`,
+		"a pair without root":         `[{"content": "/srv/bare-content"}]`,
+		"another member":              `[{"root": "/var/www/bare", "content": "/srv/c", "x": 1}]`,
+		"a relative path":             `["srv/bare-content"]`,
+		"a number":                    `[1]`,
+	} {
+		if _, err := Parse([]byte(with(entries))); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

@@ -102,3 +102,51 @@ func TestPostDoesNotUseAProxyFromTheEnvironment(t *testing.T) {
 		t.Errorf("status %d, %v", status, err)
 	}
 }
+
+type replyBody struct{ read, closed bool }
+
+func (b *replyBody) Read([]byte) (int, error) {
+	b.read = true
+	return 0, context.Canceled
+}
+
+func (b *replyBody) Close() error {
+	b.closed = true
+	return nil
+}
+
+func (b *replyBody) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 412, Body: b, Request: r}, nil
+}
+
+func TestObservationReplyUnread(t *testing.T) {
+	b := &replyBody{}
+	c, err := New("https://ingest.example.test", "bait", "0.6.0", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.http.Transport = b
+	status, err := c.Post(context.Background(), PathObservations, nil)
+	if err != nil || status != 412 || !b.closed || b.read {
+		t.Fatal("response was read or left open")
+	}
+}
+
+func TestInterruptedObservation(t *testing.T) {
+	for _, slow := range []bool{false, true} {
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if slow {
+				<-r.Context().Done()
+				return
+			}
+			panic(http.ErrAbortHandler)
+		}))
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		code, err := client(t, server).Post(ctx, PathObservations, nil)
+		cancel()
+		server.Close()
+		if err == nil || code != 0 || Classify(code, false) != Retry || slow && err.Error() != "timeout" || !slow && err.Error() != "no_connection" {
+			t.Fatal("wrong interrupted response", code, err)
+		}
+	}
+}

@@ -2,10 +2,10 @@ package app
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"crypto/x509"
-	"encoding/hex"
 	"encoding/json"
+	"github.com/logic-joe-gmbh/inventory-collector/internal/detect"
+	"github.com/logic-joe-gmbh/inventory-collector/internal/discover"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -66,6 +66,14 @@ func (d *recordingDir) OpenAt(name string) (io.ReadCloser, fsaccess.Info, error)
 	return d.Dir.OpenAt(name)
 }
 
+// Names records the directory as listed, as ReadDir does.
+func (d *recordingDir) Names(max int) ([]string, int, error) {
+	d.owner.mu.Lock()
+	d.owner.list = append(d.owner.list, d.Path())
+	d.owner.mu.Unlock()
+	return d.Dir.Names(max)
+}
+
 func (r *recordingFS) ReadDir(path string) ([]string, error) {
 	r.mu.Lock()
 	r.list = append(r.list, path)
@@ -84,10 +92,33 @@ type invocation struct {
 func newInvocation(host *testhost.Host, roots *x509.CertPool, args ...string) invocation {
 	stdout, stderr, files := &bytes.Buffer{}, &bytes.Buffer{}, &recordingFS{}
 	sleeps := &[]time.Duration{}
+	uid, gid := uint32(os.Getuid()), uint32(os.Getgid())
+	if len(args) > 0 && args[0] == "discover" {
+		if dir, ok := host.Config["discovery_dir"].(string); ok {
+			if _, err := os.Stat(filepath.Join(dir, "salt")); os.IsNotExist(err) {
+				if err := os.WriteFile(filepath.Join(dir, "salt"), bytes.Repeat([]byte{1}, 32), 0600); err != nil {
+					panic(err)
+				}
+			}
+		}
+	}
 	return invocation{
 		stdout: stdout, stderr: stderr, files: files, sleeps: sleeps,
 		env: Env{
-			Args: append(args, "--config", host.ConfigPath), Stdout: stdout, Stderr: stderr, Version: "0.1.0",
+			Livepatch: func() ([]detect.Livepatch, string) { return nil, "unsupported" },
+			Probe: func() discover.Proof {
+				return discover.Proof{SafeOutput: true, Accounts: fsaccess.Accounts{UID: uid, GID: gid}}
+			},
+			Store: func(dir string, now time.Time) (discover.Store, error) {
+				if dir == discover.Output {
+					if path, ok := host.Config["discovery_dir"].(string); ok {
+						dir = path
+					}
+				}
+				return discover.Store{Dir: dir, Activation: strings.Repeat("a", 32), UID: uid, GID: gid, Now: now}, nil
+			},
+			SearchFiles: files,
+			Args:        append(args, "--config", host.ConfigPath), Stdout: stdout, Stderr: stderr, Version: "0.1.0",
 			Files: files, Now: func() time.Time { return fixedNow },
 			Sleep: func(d time.Duration) { *sleeps = append(*sleeps, d) },
 			UID:   1000, AdminUID: uint32(os.Getuid()), SystemRoot: host.Root, RootCAs: roots,
@@ -205,34 +236,26 @@ func assertNoBaitOpened(t testing.TB, host *testhost.Host, files *recordingFS) {
 	}
 }
 
-// sumOfProgram writes the real checksum of the imitated syft into the configuration.
-func sumOfProgram(t testing.TB, host *testhost.Host, program string) {
-	t.Helper()
-	data, err := os.ReadFile(program)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(data)
-	host.Config["syft"].(map[string]any)["sha256"] = hex.EncodeToString(sum[:])
-	host.WriteConfig(t)
-}
-
 func jsonCompact(target *bytes.Buffer, source []byte) error {
 	return json.Compact(target, source)
 }
 
-// readSource returns a Go file without its comments.
-func readSource(path string) (string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
+// withoutComments returns Go source without its line comments.
+func withoutComments(source string) string {
 	var code strings.Builder
-	for _, line := range strings.Split(string(data), "\n") {
+	for _, line := range strings.Split(source, "\n") {
 		if index := strings.Index(line, "//"); index >= 0 && !strings.Contains(line[:index], `"`) {
 			line = line[:index]
 		}
 		code.WriteString(line + "\n")
 	}
-	return code.String(), nil
+	return code.String()
+}
+
+func activate(env Env) int {
+	if code := Run(env); code != exitOK {
+		return code
+	}
+	env.Args = append([]string{"discover", "--retry-if-changed"}, env.Args[1:]...)
+	return Run(env)
 }

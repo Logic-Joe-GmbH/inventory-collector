@@ -8,27 +8,38 @@
 # /var/lib/cloud): den Schlüssel nach dem Ausrollen in der Plattform widerrufen. Er gilt
 # höchstens 24 Stunden und für 20 Server.
 # Den Prüfwert zeigt /var/log/cloud-init-output.log; er wird in der Plattform eingetragen.
-write_files:
-  - path: /run/secmon/setup-key
-    owner: root:root
-    permissions: "0600"
-    content: |
-      smk_…
-  - path: /run/secmon/allowed_signers
-    owner: root:root
-    permissions: "0644"
-    content: |
-      collector-release namespaces="secmon-collector-release" ssh-ed25519 AAAA…
 runcmd:
-  - - sh
-    - -c
-    - |
+  - |
+      set +x
       set -eu
-      trap 'rm -f /run/secmon/setup-key' EXIT
+      umask 077
       P=https://ingest.example.com
-      V=0.4.2
+      V=0.6.0
       S=0000000000000000000000000000000000000000000000000000000000000000
-      cd /run/secmon
+      # Ohne Optionen bleiben bestehende Angaben erhalten.
+      secmon_collect='applications,cms,containers,runtimes,tools,programs,processes,resources,ports'
+      secmon_no_names=true
+      set --
+      if [ "${secmon_collect+x}" = x ]; then
+        printf '%s\n' "$secmon_collect" | awk -F, '
+          NR > 1 {exit 1}
+          {for(i=1;i<=NF;i++) if ($i !~ /^(applications|cms|containers|runtimes|tools|programs|processes|resources|ports)$/ || seen[$i]++) exit 1}' || exit 1
+        set -- --collect "$secmon_collect"
+      fi
+      case ${secmon_no_names-} in
+        true) set -- "$@" --no-names ;;
+        false) set -- "$@" --names ;;
+        '') ;;
+        *) exit 1 ;;
+      esac
+      manager=$(systemctl show --property=Version --value 2>/dev/null) || manager=''
+      printf '%s\n' "$manager" | awk 'NR != 1 || !/^[1-9][0-9][0-9][0-9]?[0-9]?([.][0-9]+)*(-[0-9]+[A-Za-z0-9]*([.+~][A-Za-z0-9_]+)*)?$/ {exit 1}' || manager=0
+      [ "${manager%%[!0-9]*}" -ge 249 ] || { echo "systemd ab 249 nötig. Alternativ SSH oder Auszug verwenden." >&2; exit 1; }
+      work=$(mktemp -d /run/secmon.XXXXXXXX)
+      cd "$work"
+      trap 'rm -f setup-key allowed_signers SHA256SUMS SHA256SUMS.sig install.sh; cd /; rmdir "$work"' EXIT
+      printf '%s\n' 'smk_…' > setup-key
+      printf '%s\n' 'collector-release namespaces="secmon-collector-release" ssh-ed25519 AAAA…' > allowed_signers
       curl -fsS --fail-early --proto '=https' --max-redirs 0 \
         -O "$P/collector/$V/SHA256SUMS" -O "$P/collector/$V/SHA256SUMS.sig" -O "$P/collector/$V/install.sh"
       ssh-keygen -Y verify -f allowed_signers -I collector-release -n secmon-collector-release \
@@ -36,4 +47,4 @@ runcmd:
       echo "$S  SHA256SUMS" | sha256sum -c -
       grep -E '^[0-9a-f]{64}  install\.sh$' SHA256SUMS | sha256sum -c -
       sh install.sh --platform "$P" --sums-sha256 "$S" --allowed-signers allowed_signers \
-        --key-file /run/secmon/setup-key --yes
+        --key-file setup-key --yes "$@"

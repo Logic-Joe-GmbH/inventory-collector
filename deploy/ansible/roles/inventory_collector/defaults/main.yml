@@ -5,10 +5,11 @@
 secmon_platform_url: ""
 secmon_collector_version: ""
 secmon_sums_sha256: ""
-# Zeile des Veröffentlichungsschlüssels; leer nur für eine Version, die nicht signiert ist, und
-# dann nur mit secmon_unsigned_release: true (sonst bricht die Rolle ab).
+# Pflicht für die Prüfung der signierten Veröffentlichung.
 secmon_allowed_signers: ""
-secmon_unsigned_release: false
+# null behält die bisherige Auswahl, [] erfasst nur System und Pakete.
+secmon_collect: null
+secmon_no_names: null
 # Der Einrichtungsschlüssel selbst: nur aus Ansible Vault oder einer Umgebungsvariablen, nie
 # im Klartext im Repository. Gilt höchstens 24 Stunden und für höchstens 20 Server.
 secmon_setup_key: ""

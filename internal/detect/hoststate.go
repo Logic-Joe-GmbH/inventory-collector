@@ -46,6 +46,7 @@ var kernelReleasePattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._+~-]{0,12
 // a status like a target: read, absent (not there: for the restart this means
 // "not reported", not "no"), unreadable or invalid.
 type HostState struct {
+	Livepatch      []Livepatch    `json:"livepatch,omitzero"`
 	RunningKernel  RunningKernel  `json:"running_kernel"`
 	BootedAt       BootedAt       `json:"booted_at"`
 	RebootRequired RebootRequired `json:"reboot_required"`
@@ -188,4 +189,30 @@ func readRebootPackages(files fsaccess.FS, path string) ([]string, string) {
 	}
 	sort.Strings(names)
 	return names, StatusRead
+}
+
+type Livepatch struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+}
+
+// ReadLivepatch is called only by the direct host collector.
+func ReadLivepatch() ([]Livepatch, string) {
+	return livepatchState(fsaccess.ReadLivepatch())
+}
+
+func livepatchState(raw []fsaccess.Livepatch, err error) ([]Livepatch, string) {
+	switch {
+	case errors.Is(err, fsaccess.ErrTooLarge):
+		return nil, StatusTruncated
+	case errors.Is(err, errors.ErrUnsupported):
+		return nil, "unsupported"
+	case err != nil:
+		return nil, StatusUnreadable
+	}
+	out := make([]Livepatch, len(raw))
+	for i, p := range raw {
+		out[i] = Livepatch{Name: p.Name, Enabled: p.Enabled}
+	}
+	return out, StatusRead
 }

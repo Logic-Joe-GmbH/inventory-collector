@@ -1,0 +1,15 @@
+{
+  "noble": "Origin: Ubuntu\nLabel: Ubuntu\nSuite: noble\nCodename: noble\nDate: Thu, 25 Apr 2024 15:10:33 UTC\n",
+  "noble-security": "Origin: Ubuntu\nLabel: Ubuntu\nSuite: noble-security\nCodename: noble\nDate: Wed, 16 Dec 2026  5:28:40 UTC\n",
+  "noble-updates": "Origin: Ubuntu\nLabel: Ubuntu\nSuite: noble-updates\nCodename: noble\nDate: Wed, 16 Dec 2026  5:29:26 UTC\n",
+  "bookworm": "Origin: Debian\nLabel: Debian\nSuite: oldstable\nCodename: bookworm\nDate: Sat, 11 Jul 2026 10:16:37 UTC\n",
+  "bookworm-security": "Origin: Debian\nLabel: Debian-Security\nSuite: oldstable-security\nCodename: bookworm-security\nDate: Tue, 15 Dec 2026 21:13:19 UTC\nValid-Until: Tue, 22 Dec 2026 21:13:19 UTC\n",
+  "bookworm-updates": "Origin: Debian\nLabel: Debian\nSuite: oldstable-updates\nCodename: bookworm-updates\nDate: Wed, 16 Dec 2026 08:10:36 UTC\n",
+  "security-short-validity": "Origin: Debian\nLabel: Debian-Security\nSuite: oldstable-security\nCodename: bookworm-security\nDate: Tue, 15 Dec 2026 21:13:19 UTC\nValid-Until: Wed, 16 Dec 2026 09:00:00 UTC\n",
+  "security-no-expiry": "Origin: Debian\nLabel: Debian-Security\nSuite: oldstable-security\nCodename: bookworm-security\nDate: Tue, 15 Dec 2026 21:13:19 UTC\n",
+  "security-bad-expiry": "Origin: Debian\nLabel: Debian-Security\nSuite: oldstable-security\nCodename: bookworm-security\nDate: Tue, 15 Dec 2026 21:13:19 UTC\nValid-Until: invalid\n",
+  "updates-old": "Origin: Ubuntu\nLabel: Ubuntu\nSuite: noble-updates\nCodename: noble\nDate: Tue, 08 Dec 2026  5:29:26 UTC\n",
+  "updates-bad-date": "Origin: Ubuntu\nLabel: Ubuntu\nSuite: noble-updates\nCodename: noble\nDate: invalid\n",
+  "updates-no-date": "Origin: Ubuntu\nLabel: Ubuntu\nSuite: noble-updates\nCodename: noble\n",
+  "vendor": "Origin: Example Vendor\nLabel: Example Vendor\nSuite: noble\nCodename: noble\nDate: Fri, 02 Jan 2026 12:00:00 UTC\n"
+}

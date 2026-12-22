@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -22,6 +23,7 @@ import (
 type Info struct {
 	Mode    fs.FileMode
 	UID     uint32
+	GID     uint32
 	Size    int64
 	IsDir   bool
 	ModTime time.Time
@@ -36,7 +38,7 @@ type Info struct {
 func infoOf(info fs.FileInfo) Info {
 	result := Info{Mode: info.Mode(), Size: info.Size(), IsDir: info.IsDir(), ModTime: info.ModTime()}
 	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		result.UID = stat.Uid
+		result.UID, result.GID = stat.Uid, stat.Gid
 		result.Dev, result.Ino = uint64(stat.Dev), uint64(stat.Ino)
 		result.Nlink, result.Blocks = uint64(stat.Nlink), int64(stat.Blocks)
 	}
@@ -65,6 +67,8 @@ var (
 	ErrDenied = errors.New("access denied by the collector")
 	// ErrNotRegular marks a path that is not a regular file.
 	ErrNotRegular = errors.New("not a regular file")
+	// ErrTooLarge marks a file larger than a reader takes.
+	ErrTooLarge = errors.New("file is too large")
 )
 
 // OS reads from the real file system.
@@ -122,7 +126,8 @@ var deniedForDetection = []string{
 	"*.kdbx", "*.gpg", "*.asc", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*",
 	"authorized_keys*", "known_hosts*", "passwd*", "shadow*", "group", "gshadow*", "sudoers*",
 	".htpasswd*", ".netrc", ".pgpass", ".my.cnf", "credentials*", "secrets*", "*.log",
-	"hostname", "hosts",
+	".git-credentials", "hostname", "hosts", ".npmrc", ".yarnrc*", "auth.json", ".pypirc", "pip.conf",
+	"wp-config*.php", "localconfiguration.php", "settings.php", "env.php", "configuration.php",
 }
 
 func matchesAny(patterns []string, name string) bool {
@@ -135,11 +140,33 @@ func matchesAny(patterns []string, name string) bool {
 	return false
 }
 
+// dpkg stores package manifests such as passwd.list here. Never infer
+// this exception from a basename, a directory suffix or a symlink source.
+var dpkgList = regexp.MustCompile(`^/var/lib/dpkg/info/[a-z0-9][a-z0-9+.-]{1,127}(:[a-z0-9-]{1,32})?\.list$`)
+
+func cmsConfiguration(file string) bool {
+	return cmsConfigurationAt(filepath.Dir(file), filepath.Base(file))
+}
+
+func cmsConfigurationAt(dir, name string) bool {
+	switch strings.ToLower(name) {
+	case "config.php":
+		return true
+	case "additionalconfiguration.php":
+		return strings.EqualFold(filepath.Base(dir), "typo3conf")
+	case "additional.php":
+		return strings.HasSuffix("/"+strings.ToLower(dir), "/config/system")
+	case "settings.local.php":
+		return strings.EqualFold(filepath.Base(filepath.Dir(dir)), "sites")
+	}
+	return false
+}
+
 // DeniedName reports whether a file of this name is never opened. With
 // detection set, the stricter list for the detection applies.
 func DeniedName(path string, detection bool) bool {
 	name := filepath.Base(path)
-	return matchesAny(deniedAlways, name) || (detection && matchesAny(deniedForDetection, name))
+	return matchesAny(deniedAlways, name) || detection && (cmsConfiguration(path) || matchesAny(deniedForDetection, name) && !dpkgList.MatchString(path))
 }
 
 // Guard lets through only what was allowed beforehand and records every path
@@ -288,13 +315,16 @@ func ReadLimited(files FS, path string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	closeErr := file.Close()
 	if err != nil {
 		return nil, err
 	}
+	if closeErr != nil {
+		return nil, closeErr
+	}
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("file is larger than %d bytes", limit)
+		return nil, fmt.Errorf("%w: larger than %d bytes", ErrTooLarge, limit)
 	}
 	return data, nil
 }

@@ -1,0 +1,4 @@
+read
+npm application pkg:npm/%40sample/alpha@1.0.0
+npm application pkg:npm/bravo@2.0.0
+npm application pkg:npm/charlie@3.0.0

@@ -1,0 +1,874 @@
+{
+  "about": [
+    "The key of an extension from what each way knows (facts). The key depends only on the facts of the extension itself, never on others beside it.",
+    "expect: per entry of facts, in the same order, the key, the key of a product (without mu-plugins/ and .php), the package URL without version (null: none), the version scheme, the form (folder, file, unknown; null for themes and Shopware) and the reasons of an uncertain mapping known from the facts alone; null: the entry has no key.",
+    "Names outside ASCII: a character outside ASCII makes no name, also when lower case or a normalization would make an ASCII letter of it (Kelvin sign U+212A, capital I with dot U+0130, long s U+017F, full-width forms); the form is checked on the name as stated, before it is written small (A to Z only). The collector computes no keys and does not read this file."
+  ],
+  "cases": [
+    {
+      "name": "wpackagist-plugin",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "wpackagist-plugin/contact-form-7",
+          "composerType": "wordpress-plugin"
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:contact-form-7",
+          "catalogKey": "wordpress:plugin:contact-form-7",
+          "purl": "pkg:wordpress/plugin/contact-form-7",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "wp-theme of WP Packages",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "wp-theme/twentytwentyfive",
+          "composerType": "wordpress-theme"
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:theme:twentytwentyfive",
+          "catalogKey": "wordpress:theme:twentytwentyfive",
+          "purl": "pkg:wordpress/theme/twentytwentyfive",
+          "versionScheme": "php",
+          "form": null,
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "installer-name before the project part",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "acme/forms",
+          "composerType": "wordpress-plugin",
+          "installerName": "forms-pro"
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:forms-pro",
+          "catalogKey": "wordpress:plugin:forms-pro",
+          "purl": "pkg:wordpress/plugin/forms-pro",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "installer-name also with wpackagist",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "wpackagist-plugin/wordpress-seo",
+          "composerType": "wordpress-plugin",
+          "installerName": "seo"
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:seo",
+          "catalogKey": "wordpress:plugin:seo",
+          "purl": "pkg:wordpress/plugin/seo",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "wordpress-muplugin is a plugin, by default in mu-plugins",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "roots/soil",
+          "composerType": "wordpress-muplugin"
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:mu-plugins/soil",
+          "catalogKey": "wordpress:plugin:soil",
+          "purl": "pkg:wordpress/plugin/soil",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "another vendor",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "acme/gallery",
+          "composerType": "wordpress-plugin"
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:gallery",
+          "catalogKey": "wordpress:plugin:gallery",
+          "purl": "pkg:wordpress/plugin/gallery",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "no extensions: the core, a metapackage, a library, a drop-in, a plugin without a type of WordPress",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "roots/wordpress-no-content",
+          "composerType": "wordpress-core"
+        },
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "roots/wordpress",
+          "composerType": "metapackage"
+        },
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "johnpbloch/wordpress",
+          "composerType": "package"
+        },
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "roots/wp-config",
+          "composerType": "library"
+        },
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "koodimonni/object-cache",
+          "composerType": "wordpress-dropin"
+        },
+        {
+          "cms": "shopware",
+          "source": "lockfile",
+          "composerName": "shopware/core",
+          "composerType": "symfony-bundle"
+        }
+      ],
+      "expect": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "name": "lockfile and disk meet",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "wpackagist-plugin/akismet",
+          "composerType": "wordpress-plugin"
+        },
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "akismet",
+          "form": "folder",
+          "header": true
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:akismet",
+          "catalogKey": "wordpress:plugin:akismet",
+          "purl": "pkg:wordpress/plugin/akismet",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        },
+        {
+          "instanceKey": "ext:wordpress:plugin:akismet",
+          "catalogKey": "wordpress:plugin:akismet",
+          "purl": "pkg:wordpress/plugin/akismet",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "list of wp plugin list: must-use beside a plugin of the same slug, and a theme",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "list",
+          "kind": "plugin",
+          "name": "redirection"
+        },
+        {
+          "cms": "wordpress",
+          "source": "list",
+          "kind": "plugin",
+          "place": "mu-plugins",
+          "name": "redirection"
+        },
+        {
+          "cms": "wordpress",
+          "source": "list",
+          "kind": "theme",
+          "name": "redirection"
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:redirection",
+          "catalogKey": "wordpress:plugin:redirection",
+          "purl": "pkg:wordpress/plugin/redirection",
+          "versionScheme": "php",
+          "form": "unknown",
+          "reasons": []
+        },
+        {
+          "instanceKey": "ext:wordpress:plugin:mu-plugins/redirection",
+          "catalogKey": "wordpress:plugin:redirection",
+          "purl": "pkg:wordpress/plugin/redirection",
+          "versionScheme": "php",
+          "form": "unknown",
+          "reasons": []
+        },
+        {
+          "instanceKey": "ext:wordpress:theme:redirection",
+          "catalogKey": "wordpress:theme:redirection",
+          "purl": "pkg:wordpress/theme/redirection",
+          "versionScheme": "php",
+          "form": null,
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "list with the column file: a file and a folder",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "list",
+          "kind": "plugin",
+          "name": "hello.php",
+          "form": "file"
+        },
+        {
+          "cms": "wordpress",
+          "source": "list",
+          "kind": "plugin",
+          "name": "akismet",
+          "form": "folder"
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:hello.php",
+          "catalogKey": "wordpress:plugin:hello",
+          "purl": "pkg:wordpress/plugin/hello",
+          "versionScheme": "php",
+          "form": "file",
+          "reasons": [
+            "single_file"
+          ]
+        },
+        {
+          "instanceKey": "ext:wordpress:plugin:akismet",
+          "catalogKey": "wordpress:plugin:akismet",
+          "purl": "pkg:wordpress/plugin/akismet",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "lockfile mu-plugin beside a plugin of the same name on disk: two keys",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "acme/cache",
+          "composerType": "wordpress-muplugin"
+        },
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "cache",
+          "form": "folder",
+          "header": true
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:mu-plugins/cache",
+          "catalogKey": "wordpress:plugin:cache",
+          "purl": "pkg:wordpress/plugin/cache",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        },
+        {
+          "instanceKey": "ext:wordpress:plugin:cache",
+          "catalogKey": "wordpress:plugin:cache",
+          "purl": "pkg:wordpress/plugin/cache",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "file and folder of the same name in mu-plugins: each its own key",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "mu-plugins",
+          "name": "helpers.php",
+          "form": "file",
+          "header": true
+        },
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "mu-plugins",
+          "name": "helpers",
+          "form": "folder",
+          "header": true
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:mu-plugins/helpers.php",
+          "catalogKey": "wordpress:plugin:helpers",
+          "purl": "pkg:wordpress/plugin/helpers",
+          "versionScheme": "php",
+          "form": "file",
+          "reasons": [
+            "single_file"
+          ]
+        },
+        {
+          "instanceKey": "ext:wordpress:plugin:mu-plugins/helpers",
+          "catalogKey": "wordpress:plugin:helpers",
+          "purl": "pkg:wordpress/plugin/helpers",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "file and folder in plugins, and the same name in mu-plugins: each its own key",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "foo.php",
+          "form": "file",
+          "header": true
+        },
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "foo",
+          "form": "folder",
+          "header": true
+        },
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "mu-plugins",
+          "name": "foo",
+          "form": "folder",
+          "header": true
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:foo.php",
+          "catalogKey": "wordpress:plugin:foo",
+          "purl": "pkg:wordpress/plugin/foo",
+          "versionScheme": "php",
+          "form": "file",
+          "reasons": [
+            "single_file"
+          ]
+        },
+        {
+          "instanceKey": "ext:wordpress:plugin:foo",
+          "catalogKey": "wordpress:plugin:foo",
+          "purl": "pkg:wordpress/plugin/foo",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        },
+        {
+          "instanceKey": "ext:wordpress:plugin:mu-plugins/foo",
+          "catalogKey": "wordpress:plugin:foo",
+          "purl": "pkg:wordpress/plugin/foo",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "a file alone keeps the key it has beside a folder",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "foo.php",
+          "form": "file",
+          "header": true
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:foo.php",
+          "catalogKey": "wordpress:plugin:foo",
+          "purl": "pkg:wordpress/plugin/foo",
+          "versionScheme": "php",
+          "form": "file",
+          "reasons": [
+            "single_file"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a file in mu-plugins without a header (own file with the slug of the directory)",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "mu-plugins",
+          "name": "disable-comments.php",
+          "form": "file",
+          "header": false
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:mu-plugins/disable-comments.php",
+          "catalogKey": "wordpress:plugin:disable-comments",
+          "purl": null,
+          "versionScheme": "php",
+          "form": "file",
+          "reasons": [
+            "mu_plugin_without_header"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a file in plugins without a header is no plugin",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "index.php",
+          "form": "file",
+          "header": false
+        }
+      ],
+      "expect": [
+        null
+      ]
+    },
+    {
+      "name": "upper case becomes lower case",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "WooCommerce-Extra",
+          "form": "folder",
+          "header": true
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:wordpress:plugin:woocommerce-extra",
+          "catalogKey": "wordpress:plugin:woocommerce-extra",
+          "purl": "pkg:wordpress/plugin/woocommerce-extra",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "names outside the form have no key",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "../escape",
+          "form": "folder",
+          "header": true
+        },
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "with space",
+          "form": "folder",
+          "header": true
+        },
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "",
+          "form": "folder",
+          "header": true
+        },
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "form": "folder",
+          "header": true
+        },
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "acme/forms",
+          "composerType": "wordpress-plugin",
+          "installerName": "forms/../x"
+        },
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "themes",
+          "name": "single.php",
+          "form": "file",
+          "header": true
+        },
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "foo",
+          "form": "file",
+          "header": true
+        }
+      ],
+      "expect": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "name": "store name and class meet; the folder without a Composer name has no package URL",
+      "facts": [
+        {
+          "cms": "shopware",
+          "source": "lockfile",
+          "composerName": "store.shopware.com/swagpaypal",
+          "composerType": "shopware-platform-plugin",
+          "shopwarePluginClass": "Swag\\PayPal\\SwagPayPal"
+        },
+        {
+          "cms": "shopware",
+          "source": "directory",
+          "place": "custom-plugins",
+          "name": "SwagPayPal",
+          "header": true
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:shopware:plugin:swagpaypal",
+          "catalogKey": "shopware:plugin:swagpaypal",
+          "purl": "pkg:composer/store.shopware.com/swagpaypal",
+          "versionScheme": "composer",
+          "form": null,
+          "reasons": []
+        },
+        {
+          "instanceKey": "ext:shopware:plugin:swagpaypal",
+          "catalogKey": "shopware:plugin:swagpaypal",
+          "purl": null,
+          "versionScheme": "composer",
+          "form": null,
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "store package without class",
+      "facts": [
+        {
+          "cms": "shopware",
+          "source": "lockfile",
+          "composerName": "store.shopware.com/acmeshipping",
+          "composerType": "shopware-platform-plugin"
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:shopware:plugin:acmeshipping",
+          "catalogKey": "shopware:plugin:acmeshipping",
+          "purl": "pkg:composer/store.shopware.com/acmeshipping",
+          "versionScheme": "composer",
+          "form": null,
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "the stated Composer name of each way; an app has none",
+      "facts": [
+        {
+          "cms": "shopware",
+          "source": "lockfile",
+          "composerName": "swag/paypal",
+          "composerType": "shopware-platform-plugin",
+          "shopwarePluginClass": "Swag\\PayPal\\SwagPayPal"
+        },
+        {
+          "cms": "shopware",
+          "source": "list",
+          "kind": "plugin",
+          "name": "SwagPayPal",
+          "composerName": "swag/paypal"
+        },
+        {
+          "cms": "shopware",
+          "source": "manual",
+          "kind": "app",
+          "name": "AcmeConnector"
+        },
+        {
+          "cms": "shopware",
+          "source": "directory",
+          "place": "apps",
+          "name": "AcmeConnector",
+          "header": true,
+          "composerName": "acme/connector"
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:shopware:plugin:swagpaypal",
+          "catalogKey": "shopware:plugin:swagpaypal",
+          "purl": "pkg:composer/swag/paypal",
+          "versionScheme": "composer",
+          "form": null,
+          "reasons": []
+        },
+        {
+          "instanceKey": "ext:shopware:plugin:swagpaypal",
+          "catalogKey": "shopware:plugin:swagpaypal",
+          "purl": "pkg:composer/swag/paypal",
+          "versionScheme": "composer",
+          "form": null,
+          "reasons": []
+        },
+        {
+          "instanceKey": "ext:shopware:app:acmeconnector",
+          "catalogKey": "shopware:app:acmeconnector",
+          "purl": null,
+          "versionScheme": "composer",
+          "form": null,
+          "reasons": []
+        },
+        {
+          "instanceKey": "ext:shopware:app:acmeconnector",
+          "catalogKey": "shopware:app:acmeconnector",
+          "purl": null,
+          "versionScheme": "composer",
+          "form": null,
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "class on disk before the folder",
+      "facts": [
+        {
+          "cms": "shopware",
+          "source": "directory",
+          "place": "static-plugins",
+          "name": "checkout-folder",
+          "header": true,
+          "shopwarePluginClass": "Acme\\Checkout\\AcmeCheckout",
+          "composerName": "acme/checkout"
+        }
+      ],
+      "expect": [
+        {
+          "instanceKey": "ext:shopware:plugin:acmecheckout",
+          "catalogKey": "shopware:plugin:acmecheckout",
+          "purl": "pkg:composer/acme/checkout",
+          "versionScheme": "composer",
+          "form": null,
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "a Composer name with a character outside ASCII is none, also when lower case would make it one",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "wpackagist-plugin/a\u212aismet",
+          "composerType": "wordpress-plugin"
+        },
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "wpackagist-plugin/\u0130mage-optimizer",
+          "composerType": "wordpress-plugin"
+        },
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "wpackagist-plugin/\u017feo",
+          "composerType": "wordpress-plugin"
+        },
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "\uff57packagist-plugin/akismet",
+          "composerType": "wordpress-plugin"
+        },
+        {
+          "cms": "shopware",
+          "source": "lockfile",
+          "composerName": "swag/chec\u212aout",
+          "composerType": "shopware-platform-plugin",
+          "shopwarePluginClass": "Swag\\Checkout\\SwagCheckout"
+        },
+        {
+          "cms": "shopware",
+          "source": "directory",
+          "place": "custom-plugins",
+          "name": "SwagCheckout",
+          "header": true,
+          "shopwarePluginClass": "Swag\\Checkout\\SwagCheckout",
+          "composerName": "swag/chec\u212aout"
+        },
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "WPackagist-Plugin/Akismet",
+          "composerType": "wordpress-plugin"
+        }
+      ],
+      "expect": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "instanceKey": "ext:shopware:plugin:swagcheckout",
+          "catalogKey": "shopware:plugin:swagcheckout",
+          "purl": null,
+          "versionScheme": "composer",
+          "form": null,
+          "reasons": []
+        },
+        {
+          "instanceKey": "ext:wordpress:plugin:akismet",
+          "catalogKey": "wordpress:plugin:akismet",
+          "purl": "pkg:wordpress/plugin/akismet",
+          "versionScheme": "php",
+          "form": "folder",
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "name": "a name as found with a character outside ASCII has no key",
+      "facts": [
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "plugins",
+          "name": "a\u212aismet",
+          "form": "folder",
+          "header": true
+        },
+        {
+          "cms": "wordpress",
+          "source": "list",
+          "kind": "plugin",
+          "name": "\u0130mage-optimizer"
+        },
+        {
+          "cms": "wordpress",
+          "source": "directory",
+          "place": "themes",
+          "name": "twentytwenty\uff57",
+          "header": true
+        },
+        {
+          "cms": "wordpress",
+          "source": "lockfile",
+          "composerName": "acme/forms",
+          "composerType": "wordpress-plugin",
+          "installerName": "a\u212aismet"
+        },
+        {
+          "cms": "shopware",
+          "source": "list",
+          "kind": "plugin",
+          "name": "SwagChec\u212aout"
+        }
+      ],
+      "expect": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    }
+  ]
+}

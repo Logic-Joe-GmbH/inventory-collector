@@ -2,6 +2,9 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/logic-joe-gmbh/inventory-collector/internal/bom"
@@ -14,8 +17,11 @@ const (
 )
 
 type collectorInfo struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
+	Collect *[]string `json:"collect,omitempty"`
+	NoNames *bool     `json:"no_names,omitempty"`
+	Name    string    `json:"name"`
+	Version string    `json:"version"`
+	KeyID   string    `json:"key_id,omitempty"`
 }
 
 // envelope is the body of both requests.
@@ -48,12 +54,34 @@ type envelope struct {
 // the platform learns of it with a full inventory, not with a heartbeat. The
 // state of the host has a checksum of its own; bootedAt is remembered beside it.
 type content struct {
+	started           time.Time
+	keyID             string
+	collect           *[]string
+	configuredOnly    bool
+	noNames           *bool
 	targets           []byte
 	document          []byte
 	hostState         []byte
 	checksum          string
 	hostStateChecksum string
+	livepatchChecksum string
 	bootedAt          string
+}
+
+// Local comparison only. EffectiveCollect emits the closed family names in
+// canonical order (none contains a comma). An empty selection and an open
+// policy are explicit values, distinct from a missing legacy receipt.
+func (c content) selectionChecksum() string {
+	if c.collect == nil || c.noNames == nil {
+		return ""
+	}
+	scope := strconv.FormatBool(*c.noNames) + ":" + strings.Join(*c.collect, ",")
+	if c.configuredOnly {
+		// The same application bytes can come from either path. Never
+		// acknowledge an earlier automatic scan after it was disabled.
+		scope += ":configured"
+	}
+	return bom.Checksum([]byte(scope))
 }
 
 func newContent(targets []detect.Target, document *bom.Document, hostState detect.HostState) (content, error) {
@@ -103,11 +131,14 @@ func newContent(targets []detect.Target, document *bom.Document, hostState detec
 
 // newEnvelope builds a body. sequence 0 leaves the counter out (print); full
 // false builds a heartbeat.
-func newEnvelope(version, hostLabel string, now time.Time, sequence int64, what content, full bool) ([]byte, error) {
+func newEnvelope(version, hostLabel string, collected time.Time, sequence int64, what content, full bool) ([]byte, error) {
+	if collected.IsZero() {
+		return nil, errors.New("missing collection time")
+	}
 	body := envelope{
 		SchemaVersion:   SchemaVersion,
-		Collector:       collectorInfo{Name: CollectorName, Version: version},
-		CollectedAt:     now.UTC().Format(time.RFC3339),
+		Collector:       collectorInfo{Name: CollectorName, Version: version, KeyID: what.keyID, Collect: what.collect, NoNames: what.noNames},
+		CollectedAt:     collected.UTC().Format(time.RFC3339),
 		Sequence:        sequence,
 		HostLabel:       hostLabel,
 		ContentSHA256:   what.checksum,

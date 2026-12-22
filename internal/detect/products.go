@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/logic-joe-gmbh/inventory-collector/internal/bom"
+	"github.com/logic-joe-gmbh/inventory-collector/internal/cms"
 	"github.com/logic-joe-gmbh/inventory-collector/internal/config"
 	"github.com/logic-joe-gmbh/inventory-collector/internal/fsaccess"
 )
@@ -25,8 +26,7 @@ const (
 // suffixes made of a known word and a few digits ("10.1.34", "9.0.0.M1",
 // "2.4.58-1", "8.0.0-rc2"). Passwords, tokens and hashes do not have this form;
 // a pattern that captures other text yields no version.
-var capturedVersion = regexp.MustCompile(
-	`^[0-9]{1,5}(\.[0-9]{1,8}){1,4}([.+~_-]?(alpha|beta|rc|RC|M|GA|ga|Final|final|RELEASE|release|SP|sp|p|patch|build|b|a|pre|dev|LTS|lts)?[0-9]{0,4}){0,2}$`)
+var capturedVersion = cms.VersionPattern
 
 // productComponent applies one rule: the first megabyte of one file, one
 // pattern, one captured version. Nothing else of the file leaves the function.

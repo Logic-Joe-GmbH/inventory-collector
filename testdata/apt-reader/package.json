@@ -1,0 +1,11 @@
+{
+  "type": "library",
+  "bom-ref": "pkg:deb/ubuntu/example-agent@1.0-1?distro=ubuntu-24.04&upstream=example-agent",
+  "name": "example-agent",
+  "version": "1.0-1",
+  "purl": "pkg:deb/ubuntu/example-agent@1.0-1?distro=ubuntu-24.04&upstream=example-agent",
+  "properties": [
+    {"name":"secmon:package-origin","value":"upstream"},
+    {"name":"secmon:candidate-result","value":"unknown"}
+  ]
+}

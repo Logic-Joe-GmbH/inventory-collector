@@ -5,7 +5,6 @@ package detect
 import (
 	"context"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -36,7 +35,6 @@ const (
 	// then not what runs; the platform takes no all-clear from it.
 	PropPackageState   = "secmon:package-state"
 	PropContainerNames = "secmon:container-names"
-	PropDetectedBy     = "secmon:detected-by"
 	// An application the command discover found has no system; the platform
 	// assigns it by its key, stable on the host, and shows its label.
 	PropApplicationKey    = "secmon:application-key"
@@ -44,31 +42,45 @@ const (
 	PropDiscovered        = "secmon:discovered"
 	PropApplicationOrigin = "secmon:application-origin"
 	PropApplicationOwner  = "secmon:application-owner"
+	// Cores and extensions of a CMS (WordPress, Shopware) and the facts of Composer packages the
+	// platform tells them by.
+	PropCMS                 = "secmon:cms"
+	PropCMSRole             = "secmon:cms-role"
+	PropExtensionKind       = "secmon:extension-kind"
+	PropExtensionKey        = "secmon:extension-key"
+	PropExtensionPlace      = "secmon:extension-place"
+	PropExtensionForm       = "secmon:extension-form"
+	PropUpdateURI           = "secmon:update-uri"
+	PropExtensionHeader     = "secmon:extension-header"
+	PropComposerName        = "secmon:composer-name"
+	PropComposerType        = "secmon:composer-type"
+	PropInstallerName       = "secmon:installer-name"
+	PropShopwarePluginClass = "secmon:shopware-plugin-class"
 )
 
 // Status of a target. Only StatusRead means: what the document shows for this
 // target is everything there is. With every other status the target was not
 // observed (or not completely), and the platform keeps what it knows.
 const (
-	StatusRead        = "read"
-	StatusAbsent      = "absent"
-	StatusUnreadable  = "unreadable"
-	StatusInvalid     = "invalid"
+	StatusRead       = "read"
+	StatusAbsent     = "absent"
+	StatusUnreadable = "unreadable"
+	StatusInvalid    = "invalid"
+	// StatusUnsupported: the configuration names something the collector does not read
+	// (any more): the directories of the entry syft.
 	StatusUnsupported = "unsupported"
 	StatusTooLarge    = "too_large"
 	// StatusTruncated: read, but entries were left out (Skipped says how many).
 	StatusTruncated = "truncated"
 	// StatusStale: the container list is older than allowed.
 	StatusStale = "stale"
-	// StatusFailed and StatusChecksumMismatch belong to the separate syft program.
-	StatusFailed = "failed"
 	// StatusNotCollected: something is there the collector does not collect
 	// without more rights (Docker without a container list).
 	StatusNotCollected = "not_collected"
 	// StatusPartial: the discovery left places out it was not allowed to look into
-	// (home directories of persons with lockfiles); Skipped counts them.
-	StatusPartial          = "partial"
-	StatusChecksumMismatch = "checksum_mismatch"
+	// (home directories of persons with lockfiles); Skipped counts them. For the extensions of
+	// a CMS: a place was not looked at, or two content directories are possible.
+	StatusPartial = "partial"
 )
 
 // Kinds of targets.
@@ -82,12 +94,38 @@ const (
 	// (a bound was reached, or found applications were sent without their
 	// dependencies), stale or invalid.
 	KindDiscovery = "discovery"
-	KindSyft      = "syft"
+	// KindCMSExtensions: the extensions of one installation of a CMS in a found application:
+	// read, partial, truncated, not_collected (discovery_cms_off), or the status of the file the
+	// discovery wrote when it could not be read.
+	KindCMSExtensions = "cms_extensions"
+	// KindSyft: a directory of the entry syft of the configuration, since 0.5.0 always
+	// unsupported.
+	KindSyft = "syft"
 )
 
-// Target is one thing the collector was told to read, with what became of it.
-// The components of a target are the one with the reference Ref, or all whose
-// reference starts with RefPrefix.
+// ContainerSlot holds only the verified enumeration for one placement.
+type ContainerSlot struct {
+	Name   string   `json:"name,omitempty"`
+	Image  string   `json:"image,omitempty"`
+	Key    string   `json:"slot_key"`
+	Count  int      `json:"count"`
+	Images []string `json:"image_keys"`
+}
+type Unassigned struct {
+	ImageKey string `json:"image_key"`
+	Image    string `json:"image,omitempty"`
+	Count    int    `json:"count"`
+	Reason   string `json:"reason"`
+}
+type PackageSource struct {
+	Origin     string `json:"origin"`
+	Suite      string `json:"suite"`
+	Pocket     string `json:"pocket"`
+	Date       string `json:"date"`
+	ValidUntil string `json:"valid_until,omitempty"`
+}
+
+// Target describes what the collector was asked to read and the outcome.
 type Target struct {
 	ID        string `json:"id"`
 	Kind      string `json:"kind"`
@@ -104,19 +142,48 @@ type Target struct {
 	// without it is installed (since 0.2.0). Without it nothing is said about
 	// the state of a package, as from 0.1.0.
 	PackageStates string `json:"package_states,omitempty"`
+	// Reasons: why the target is not read completely, as codes (cms_extensions, discovery);
+	// never a path.
+	Reasons          []string         `json:"reasons,omitempty"`
+	Generation       string           `json:"generation,omitempty"`
+	Count            *int             `json:"count,omitempty"`
+	Slots            *[]ContainerSlot `json:"slots,omitempty"`
+	Unassigned       *[]Unassigned    `json:"unassigned,omitempty"`
+	Runtime          string           `json:"runtime,omitempty"`
+	Candidates       string           `json:"candidates,omitempty"`
+	CandidateReasons []string         `json:"candidate_reasons,omitempty"`
+	Sources          []PackageSource  `json:"sources,omitempty"`
 }
 
 // Options are set by the program, never by the configuration.
 type Options struct {
 	// SystemRoot is prepended to the fixed list of system paths. Empty on a real host.
 	SystemRoot string
-	// AdminUID owns the configuration and the syft program (0 on a real host).
+	// AdminUID owns the configuration (0 on a real host).
 	AdminUID uint32
-	Syft     SyftRunner
 	Now      func() time.Time
 	// FoundHeadsOnly: found applications go out without their dependencies, their
 	// lockfiles as truncated (the body would otherwise be too large).
 	FoundHeadsOnly bool
+	// JSInstance is supplied only by discovery, while the verified directory
+	// and local policy are available. The sender only gets projected rows.
+	JSInstance func(kind, place string) (string, error)
+	VerifiedJS map[string]VerifiedLock
+	// VerifiedCMS holds only the CMS evidence already bound to this service.
+	VerifiedCMS map[string]VerifiedSite
+}
+
+type VerifiedSite struct {
+	Targets    []Target
+	Components []bom.Component
+}
+
+// VerifiedLock belongs to one configured service and one format.
+type VerifiedLock struct {
+	Target     Target
+	Components []bom.Component
+	Direct     []string
+	Known      bool
 }
 
 // AllowPaths puts every path the detection may open on the guard: the fixed
@@ -125,18 +192,34 @@ func AllowPaths(guard *fsaccess.Guard, cfg *config.Config, options Options) {
 	AllowSystemPaths(guard, options.SystemRoot)
 	AllowHostStatePaths(guard, options.SystemRoot)
 	for _, app := range cfg.Applications {
-		for _, path := range app.Lockfiles() {
+		// Only discovery has the stable salt required to project configured packages.
+		if cfg.NoNames && !app.Discovered {
+			continue
+		}
+		if !cfg.CheckApplication(app) {
+			continue
+		}
+		for kind, path := range app.Lockfiles() {
+			if _, ok := options.VerifiedJS["lockfile:"+app.Service+":"+kind]; ok {
+				continue
+			}
 			guard.AllowDetection(path)
 		}
 	}
 	for _, rule := range cfg.ProductRules {
 		guard.AllowDetection(rule.File)
 	}
-	if cfg.ContainerList != "" {
+	if cfg.ContainerList != "" && cfg.Enabled("containers") {
 		guard.AllowDetection(cfg.ContainerList)
 	}
-	if cfg.Syft != nil {
-		guard.AllowCore(cfg.Syft.Path)
+	for _, app := range cfg.Applications {
+		// Only discovery has the stable salt required to project configured packages.
+		if cfg.NoNames && !app.Discovered {
+			continue
+		}
+		if app.CMSFile != "" && cfg.Enabled("cms") {
+			guard.AllowDetection(app.CMSFile)
+		}
 	}
 }
 
@@ -163,7 +246,11 @@ func Collect(ctx context.Context, cfg *config.Config, files fsaccess.FS, options
 			origins, indexes := readAptOrigins(files, options.SystemRoot, release.ID, release.Codename, installed)
 			packages.OriginIndexes = indexes
 			packages.PackageStates = "reported"
-			document.Components = append(document.Components, debComponents(release, installed, origins)...)
+			components, dropped := debComponents(release, installed, origins)
+			document.Components = append(document.Components, components...)
+			if dropped > 0 {
+				packages.Status, packages.Skipped = StatusTruncated, packages.Skipped+dropped
+			}
 		}
 	} else if dpkgStatus == StatusRead || dpkgStatus == StatusTruncated {
 		// Without the distribution the packages cannot be named: they are not reported.
@@ -177,31 +264,43 @@ func Collect(ctx context.Context, cfg *config.Config, files fsaccess.FS, options
 		targets = append(targets, Target{ID: "rule:" + rule.Name, Kind: KindProductRule, Status: status, Ref: component.BOMRef})
 	}
 
-	if cfg.ContainerList != "" {
+	if cfg.ContainerList != "" && !cfg.Enabled("containers") {
+		targets = append(targets, Target{ID: "containers", Kind: KindContainerList, Status: StatusNotCollected})
+	} else if cfg.ContainerList != "" {
 		maxAge := time.Duration(cfg.ContainerListMaxAgeHours) * time.Hour
 		components, status, skipped := containerComponents(files, cfg.ContainerList, cfg.ContainersKeepRegistry, now(), maxAge)
 		document.Components = append(document.Components, components...)
 		targets = append(targets, Target{ID: "containers", Kind: KindContainerList, Status: status, RefPrefix: "container:", Skipped: skipped})
 	}
 
-	applications := map[string]*bom.Component{}
-	knownByApp := map[string]map[string]bool{}
 	for _, app := range cfg.Applications {
-		component, direct, known, lockTargets := applicationComponent(files, app, options.FoundHeadsOnly)
-		knownByApp[app.Service] = known
+		// Only discovery has the stable salt required to project configured packages.
+		if cfg.NoNames && !app.Discovered {
+			continue
+		}
+		if !cfg.CheckApplication(app) {
+			for _, kind := range app.Kind {
+				targets = append(targets, Target{ID: "lockfile:" + app.Service + ":" + kind, Kind: KindLockfile, Status: StatusNotCollected})
+			}
+			continue
+		}
+		component, direct, lockTargets, lockfile := applicationWithOptions(files, app, options)
 		targets = append(targets, lockTargets...)
+		targets = append(targets, cmsComponents(files, app, &component, lockfile, options.FoundHeadsOnly, !cfg.Enabled("cms"))...)
+		if !app.Discovered && !cfg.NoNames && cfg.Enabled("cms") {
+			site := options.VerifiedCMS[app.Service]
+			component.Components = append(component.Components, site.Components...)
+			targets = append(targets, site.Targets...)
+		}
 		if direct != nil {
 			sort.Strings(direct)
 			document.Dependencies = append(document.Dependencies, bom.Dependency{Ref: component.BOMRef, DependsOn: direct})
 		}
-		applications[app.Service] = &component
+		document.Components = append(document.Components, component)
 	}
 
 	if cfg.Syft != nil {
-		targets = append(targets, runSyft(ctx, cfg.Syft, files, options, document, applications, knownByApp)...)
-	}
-	for _, app := range cfg.Applications {
-		document.Components = append(document.Components, *applications[app.Service])
+		targets = append(targets, syftTargets(cfg.Syft)...)
 	}
 
 	bom.SortComponents(document.Components)
@@ -212,7 +311,11 @@ func Collect(ctx context.Context, cfg *config.Config, files fsaccess.FS, options
 
 // applicationComponent reads the lockfiles of one application. direct is nil
 // if no lockfile tells direct from transitive dependencies.
-func applicationComponent(files fsaccess.FS, app config.Application, foundHeadsOnly bool) (component bom.Component, direct []string, known map[string]bool, targets []Target) {
+func applicationComponent(files fsaccess.FS, app config.Application, foundHeadsOnly bool) (component bom.Component, direct []string, targets []Target, composer lockResult) {
+	return applicationWithOptions(files, app, Options{FoundHeadsOnly: foundHeadsOnly})
+}
+
+func applicationWithOptions(files fsaccess.FS, app config.Application, options Options) (component bom.Component, direct []string, targets []Target, composer lockResult) {
 	component = bom.Component{
 		Type: "application", BOMRef: appRef(app.Service), Name: app.Service,
 		Properties: []bom.Property{
@@ -222,6 +325,7 @@ func applicationComponent(files fsaccess.FS, app config.Application, foundHeadsO
 	}
 	if app.Discovered {
 		// No system and no environment: the platform knows them from its assignment.
+		// A suppressed label stays empty, including for a legacy application.
 		component.Name = app.Label
 		component.Properties = []bom.Property{
 			{Name: PropApplicationKey, Value: app.Key},
@@ -235,23 +339,48 @@ func applicationComponent(files fsaccess.FS, app config.Application, foundHeadsO
 			component.Properties = append(component.Properties, bom.Property{Name: PropApplicationOwner, Value: app.Owner})
 		}
 	}
-	known = map[string]bool{}
+	known := map[string]bool{}
 	kinds := append([]string(nil), app.Kind...)
 	sort.Strings(kinds)
 	var directKnown []string
 	for _, kind := range kinds {
 		prefix := component.BOMRef + "/" + kind + "/"
-		if app.Discovered && foundHeadsOnly {
+		if app.Discovered && options.FoundHeadsOnly {
 			// Nothing of it is read: the platform keeps what it knew of it.
 			targets = append(targets, Target{
 				ID: "lockfile:" + app.Service + ":" + kind, Kind: KindLockfile, Status: StatusTruncated, RefPrefix: prefix,
 			})
 			continue
 		}
-		result := readLockfile(files, kind, app.Lockfiles()[kind])
-		targets = append(targets, Target{
+		js := kind == "npm" || kind == "pnpm"
+		if lock, ok := options.VerifiedJS["lockfile:"+app.Service+":"+kind]; js && ok {
+			targets = append(targets, lock.Target)
+			component.Components = append(component.Components, lock.Components...)
+			if lock.Known {
+				directKnown = append(directKnown, kind)
+				if direct == nil {
+					direct = []string{}
+				}
+				direct = append(direct, lock.Direct...)
+			}
+			continue
+		}
+		separate := js && (options.JSInstance != nil || options.VerifiedJS != nil)
+		result := readLockfile(files, kind, app.Lockfiles()[kind], separate)
+		if separate && (result.Status == lockRead || result.Status == StatusPartial) {
+			result = keyInstallations(result, kind, options.JSInstance)
+		}
+		if kind == "composer" {
+			composer = result
+		}
+		target := Target{
 			ID: "lockfile:" + app.Service + ":" + kind, Kind: KindLockfile, Status: result.Status, RefPrefix: prefix,
-		})
+		}
+		if result.Skipped > 0 {
+			target.Skipped = result.Skipped
+			target.Reasons = []string{"identity_unknown"}
+		}
+		targets = append(targets, target)
 		if result.DirectKnown {
 			directKnown = append(directKnown, kind)
 			if direct == nil {
@@ -263,7 +392,7 @@ func applicationComponent(files fsaccess.FS, app config.Application, foundHeadsO
 			if identity == "" {
 				identity = dep.Name + "@" + dep.Version
 			}
-			if known[identity] {
+			if !separate && known[identity] {
 				continue
 			}
 			known[identity] = true
@@ -280,6 +409,14 @@ func applicationComponent(files fsaccess.FS, app config.Application, foundHeadsO
 			}
 			if dep.InstanceKey != "" {
 				child.Properties = append(child.Properties, bom.Property{Name: PropInstanceKey, Value: dep.InstanceKey})
+				if dep.Duplicate {
+					child.BOMRef += "/" + dep.InstanceKey
+				}
+			}
+			for _, fact := range [][2]string{{PropComposerType, dep.ComposerType}, {PropInstallerName, dep.InstallerName}, {PropShopwarePluginClass, dep.PluginClass}} {
+				if fact[1] != "" {
+					child.Properties = append(child.Properties, bom.Property{Name: fact[0], Value: fact[1]})
+				}
 			}
 			switch dep.Scope {
 			case "development":
@@ -303,57 +440,5 @@ func applicationComponent(files fsaccess.FS, app config.Application, foundHeadsO
 	if len(directKnown) > 0 {
 		component.Properties = append(component.Properties, bom.Property{Name: PropDirectKnown, Value: strings.Join(directKnown, ",")})
 	}
-	return component, direct, known, targets
-}
-
-// runSyft runs the separate program once per configured directory. Before
-// every run the program is opened and checked anew, and the checked file
-// itself is executed. Every directory is its own target with its own status.
-func runSyft(ctx context.Context, syft *config.Syft, files fsaccess.FS, options Options, document *bom.Document,
-	applications map[string]*bom.Component, knownByApp map[string]map[string]bool) []Target {
-	hostKnown := map[string]bool{}
-	for _, component := range document.Components {
-		if component.Purl != "" {
-			hostKnown[component.Purl] = true
-		}
-	}
-	var targets []Target
-	for index, scan := range syft.Targets {
-		parentRef, known := "", hostKnown
-		if scan.Service != "" {
-			parentRef, known = appRef(scan.Service), knownByApp[scan.Service]
-		}
-		target := Target{ID: "syft:" + strconv.Itoa(index), Kind: KindSyft, RefPrefix: syftRefPrefix(parentRef, index)}
-		target.Status, target.Skipped = func() (string, int) {
-			if options.Syft == nil {
-				return StatusFailed, 0
-			}
-			// Without the stated checksum the program does not run.
-			program, ok := OpenSyft(files, syft, options.AdminUID)
-			if !ok {
-				return StatusChecksumMismatch, 0
-			}
-			defer program.Close()
-			output, err := options.Syft(ctx, program, SyftArgs(scan.Path))
-			if err != nil {
-				return StatusFailed, 0
-			}
-			components, dropped, ok := syftComponents(output, target.RefPrefix, known)
-			if !ok {
-				return StatusFailed, 0
-			}
-			if scan.Service != "" {
-				app := applications[scan.Service]
-				app.Components = append(app.Components, components...)
-			} else {
-				document.Components = append(document.Components, components...)
-			}
-			if dropped > 0 {
-				return StatusTruncated, dropped
-			}
-			return StatusRead, 0
-		}()
-		targets = append(targets, target)
-	}
-	return targets
+	return component, direct, targets, composer
 }

@@ -1,0 +1,6 @@
+stdlib|1.27.5|pkg:golang/stdlib@1.27.5|person
+private|||person
+golang.org/x/sys|v0.1.0|pkg:golang/golang.org/x/sys@v0.1.0|person
+private|||person
+golang.org/x/text|v2.0.0+incompatible|pkg:golang/golang.org/x/text@v2.0.0%2Bincompatible|person
+private|||person

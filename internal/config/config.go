@@ -24,6 +24,8 @@ const (
 	// DefaultDiscoveryDir holds what the command discover found.
 	DefaultDiscoveryDir = "/var/lib/inventory-collector-discovery"
 	maxDiscoveryExclude = 64
+	// MaxContentDirs bounds the entries of cms_content_dirs.
+	MaxContentDirs = 64
 
 	maxConfigBytes  = 256 << 10
 	maxApplications = 64
@@ -69,6 +71,12 @@ type Application struct {
 	// it was found, coarse, so that who assigns it sees where it comes from.
 	Origin string `json:"-"`
 	Owner  string `json:"-"`
+	// CMSAware: the application comes from a list that reports CMS (version 3 and later).
+	// CMS: the systems with an installation in it; CMSFile: the file with their extensions,
+	// written by the discovery.
+	CMSAware bool     `json:"-"`
+	CMS      []string `json:"-"`
+	CMSFile  string   `json:"-"`
 }
 
 // Lockfiles returns the files read for the application, by kind.
@@ -98,7 +106,9 @@ type SyftTarget struct {
 	Service string `json:"service,omitempty"`
 }
 
-// Syft is the optional, separate detection program, fixed by path and checksum.
+// Syft is the entry for a separate detection program that versions before 0.5.0 ran. It is
+// still read and checked as then, so that a configuration stays valid, but nothing runs for
+// it: each directory is reported as an unsupported target.
 type Syft struct {
 	Path    string       `json:"path"`
 	SHA256  string       `json:"sha256"`
@@ -106,6 +116,10 @@ type Syft struct {
 }
 
 type Config struct {
+	// nil selects the defaults. An explicit empty list must survive serialization.
+	Collect []string `json:"collect,omitzero"`
+	NoNames bool     `json:"no_names,omitempty"`
+
 	PlatformURL string `json:"platform_url"`
 	TokenFile   string `json:"token_file"`
 	HostLabel   string `json:"host_label"`
@@ -135,6 +149,61 @@ type Config struct {
 	DiscoveryExclude  []string `json:"discovery_exclude,omitempty"`
 	DiscoveryInclude  []string `json:"discovery_include,omitempty"`
 	DiscoveryNoLabels bool     `json:"discovery_no_labels,omitempty"`
+	// DiscoveryCMSOff: the discovery reads no CMS (WordPress, Shopware); the run reports the
+	// extensions of a core it knows from a lockfile as not collected. CMSContentDirs: content
+	// directories the administrator names: in an application where two are possible, and
+	// outside one, where a link of an installation ends or as a pair with its root.
+	DiscoveryCMSOff bool         `json:"discovery_cms_off,omitempty"`
+	CMSContentDirs  []ContentDir `json:"cms_content_dirs,omitempty"`
+}
+
+// ContentDir is an entry of cms_content_dirs: a directory (written as a path), or a pair of
+// the root of WordPress or of its application and the content directory WordPress loads
+// there ({"root": …, "content": …}), for a content directory no link leads to.
+type ContentDir struct {
+	Root    string
+	Content string
+}
+
+func (c *ContentDir) UnmarshalJSON(data []byte) error {
+	var path string
+	if json.Unmarshal(data, &path) == nil {
+		*c = ContentDir{Content: path}
+		return nil
+	}
+	var pair struct {
+		Root    *string `json:"root"`
+		Content *string `json:"content"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&pair); err != nil {
+		return errors.New("an entry of cms_content_dirs is a path or a pair of root and content")
+	}
+	if pair.Root == nil || pair.Content == nil {
+		return errors.New("a pair of cms_content_dirs names root and content")
+	}
+	*c = ContentDir{Root: *pair.Root, Content: *pair.Content}
+	return nil
+}
+
+func (c ContentDir) MarshalJSON() ([]byte, error) {
+	if c.Root == "" {
+		return json.Marshal(c.Content)
+	}
+	return json.Marshal(map[string]string{"root": c.Root, "content": c.Content})
+}
+
+// systemDirs are never a content directory: the discovery reads no header there.
+var systemDirs = []string{"/etc", "/proc", "/sys", "/dev", "/boot", "/root", "/usr"}
+
+func contentPath(problems *Problems, field, path string) {
+	absolute(problems, field, path, false)
+	for _, dir := range systemDirs {
+		if path == dir || strings.HasPrefix(path, dir+"/") {
+			problems.add("%s: %s is not a place of applications", field, dir)
+		}
+	}
 }
 
 var (
@@ -159,10 +228,9 @@ func Load(files fsaccess.FS, path string, ownerUID uint32) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("configuration: %w", err)
 	}
-	defer file.Close()
 	data, err := io.ReadAll(io.LimitReader(file, maxConfigBytes+1))
-	if err != nil || len(data) > maxConfigBytes {
-		return nil, fmt.Errorf("configuration %s: cannot be read or is larger than %d bytes", path, maxConfigBytes)
+	if closeErr := file.Close(); err != nil || closeErr != nil || len(data) > maxConfigBytes {
+		return nil, fmt.Errorf("configuration: cannot be read or is larger than %d bytes", maxConfigBytes)
 	}
 	return Parse(data)
 }
@@ -173,10 +241,16 @@ func Parse(data []byte) (*Config, error) {
 	decoder.DisallowUnknownFields()
 	var cfg Config
 	if err := decoder.Decode(&cfg); err != nil {
-		return nil, fmt.Errorf("configuration is not valid: %w", err)
+		if strings.HasPrefix(err.Error(), "json: unknown field") {
+			return nil, errors.New("configuration is not valid: unknown field")
+		}
+		return nil, errors.New("configuration is not valid: check JSON syntax and field types")
 	}
-	if decoder.More() {
+	if decoder.Decode(new(json.RawMessage)) != io.EOF {
 		return nil, errors.New("configuration is not valid: content after the JSON document")
+	}
+	if err := validateSelection(data, cfg.Collect); err != nil {
+		return nil, err
 	}
 	if cfg.StateFile == "" {
 		cfg.StateFile = DefaultStateFile
@@ -246,7 +320,7 @@ func (c *Config) validate() Problems {
 		if !servicePattern.MatchString(app.Service) {
 			problems.add("%s.service: lower-case letters, digits, dot, underscore, hyphen", field)
 		} else if services[app.Service] {
-			problems.add("%s.service: %q is configured twice", field, app.Service)
+			problems.add("%s.service: configured twice", field)
 		}
 		services[app.Service] = true
 		if !contains(Environments, app.Environment) {
@@ -280,7 +354,7 @@ func (c *Config) validate() Problems {
 		if !servicePattern.MatchString(rule.Name) {
 			problems.add("%s.name: lower-case letters, digits, dot, underscore, hyphen", field)
 		} else if names[rule.Name] {
-			problems.add("%s.name: %q is configured twice", field, rule.Name)
+			problems.add("%s.name: configured twice", field)
 		}
 		names[rule.Name] = true
 		absolute(&problems, field+".file", rule.File, true)
@@ -322,6 +396,15 @@ func (c *Config) validate() Problems {
 	for i, dir := range c.DiscoveryInclude {
 		absolute(&problems, fmt.Sprintf("discovery_include[%d]", i), dir, false)
 	}
+	if len(c.CMSContentDirs) > MaxContentDirs {
+		problems.add("cms_content_dirs: at most %d", MaxContentDirs)
+	}
+	for i, dir := range c.CMSContentDirs {
+		contentPath(&problems, fmt.Sprintf("cms_content_dirs[%d]", i), dir.Content)
+		if dir.Root != "" {
+			contentPath(&problems, fmt.Sprintf("cms_content_dirs[%d].root", i), dir.Root)
+		}
+	}
 	if c.ContainerListMaxAgeHours < 1 || c.ContainerListMaxAgeHours > 24*14 {
 		problems.add("container_list_max_age_hours: between 1 and %d", 24*14)
 	}
@@ -339,7 +422,7 @@ func (c *Config) validate() Problems {
 			field := fmt.Sprintf("syft.targets[%d]", i)
 			absolute(&problems, field+".path", scan.Path, true)
 			if scan.Service != "" && !services[scan.Service] {
-				problems.add("%s.service: %q is not a configured application", field, scan.Service)
+				problems.add("%s.service: not a configured application", field)
 			}
 		}
 	}

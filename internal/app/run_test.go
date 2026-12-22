@@ -128,7 +128,7 @@ func TestRunSendsSnapshotThenHeartbeat(t *testing.T) {
 	want := journalEntry{
 		Time: "2026-12-10T03:12:00Z", Action: "snapshot", Sequence: 412, ContentSHA256: envelope.ContentSHA256,
 		HostStateSHA256: envelope.HostStateSHA256,
-		Target:          receiver.server.URL + "/v1/snapshots", Bytes: len(first.Body), Status: 202, Result: "accepted",
+		Request:         1, Bytes: len(first.Body), Status: 202, Result: "accepted",
 	}
 	if entry != want {
 		t.Errorf("log entry: %+v, expected %+v", entry, want)

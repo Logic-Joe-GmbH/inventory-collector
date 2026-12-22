@@ -13,54 +13,53 @@
       - secmon_host_label == '' or secmon_host_label is match('^[A-Za-z0-9._-][A-Za-z0-9 ._-]{0,62}$')
     quiet: true
 
-- name: Ohne Schlüsselzeile nur ausdrücklich ohne Signatur
+- name: Mindeststand des laufenden Managers ohne Änderungen prüfen
+  ansible.builtin.raw: systemctl show --property=Version --value
+  register: secmon_manager
+  changed_when: false
+  failed_when: false
+
+- name: Signatur, Auswahl und unterstütztes System prüfen
   ansible.builtin.assert:
     that:
-      - secmon_allowed_signers | length > 0 or secmon_unsigned_release | bool
-    fail_msg: >-
-      secmon_allowed_signers fehlt: Ohne die Zeile des Veröffentlichungsschlüssels prüft die
-      Rolle keine Signatur. Die Zeile aus dem Befehl der Plattform eintragen; nur für eine
-      Version, die nicht signiert ist, secmon_unsigned_release: true setzen.
+      - secmon_manager.rc == 0
+      - secmon_manager.stdout is match('^[1-9][0-9][0-9][0-9]?[0-9]?([.][0-9]+)*(-[0-9]+[A-Za-z0-9]*([.+~][A-Za-z0-9_]+)*)?\r?\n?\Z')
+      - secmon_manager.stdout | regex_search('^[0-9]+') | int >= 249
+      - secmon_allowed_signers is string
+      - secmon_allowed_signers is match('^collector-release namespaces="secmon-collector-release" (ssh-ed25519|sk-ssh-ed25519@openssh[.]com) [A-Za-z0-9+/]{60,200}={0,2}\Z')
+      - secmon_collect is none or (secmon_collect is sequence and secmon_collect is not string and secmon_collect is not mapping and secmon_collect | unique | length == secmon_collect | length and secmon_collect | difference(['applications','cms','containers','runtimes','tools','programs','processes','resources','ports']) | length == 0)
+      - secmon_no_names is none or secmon_no_names is boolean
+    fail_msg: Eine signierte Veröffentlichung, eine gültige Auswahl und systemd ab 249 sind nötig. Alternativ SSH oder einen Auszug verwenden.
     quiet: true
 
 - name: Kennung des Servers vorhanden?
   ansible.builtin.stat:
     path: /etc/inventory-collector/token
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
   register: secmon_token
 
-- name: Hat der Server schon eine Kennung, gilt sie noch?
-  when: secmon_token.stat.exists and secmon_token.stat.size > 0
-  block:
-    - name: Ein Lauf des Collectors
-      ansible.builtin.command: systemctl start inventory-collector.service
-      register: secmon_run
-      failed_when: false
-      changed_when: false
+- name: Vorhandene Kennungsdatei vor der Schlüsselübergabe prüfen
+  ansible.builtin.assert:
+    that:
+      - secmon_token.stat.exists is boolean
+      - >-
+        not secmon_token.stat.exists or
+        (secmon_token.stat.isreg is true and secmon_token.stat.islnk is false and
+         secmon_token.stat.nlink == 1 and secmon_token.stat.pw_name == 'inventory-collector' and
+         secmon_token.stat.mode == '0600' and
+         secmon_token.stat.size is integer and secmon_token.stat.size >= 0)
+    quiet: true
+    fail_msg: Unsichere oder unvollständige Angaben zur Kennungsdatei.
 
-    - name: Letzte Zeile seines Protokolls (ohne Kennung und Schlüssel)
-      ansible.builtin.command: tail -n 1 /var/log/inventory-collector/collector.log
-      register: secmon_log
-      failed_when: false
-      changed_when: false
-      when: secmon_run.rc != 0
-
-    - name: Gilt die Kennung nicht mehr, sagen was zu tun ist
-      ansible.builtin.fail:
-        msg: >-
-          {{ inventory_hostname }}: Die Kennung des Servers gilt nicht mehr (Einrichtung ohne
-          Prüfwert verfallen oder widersprochen). Neu einrichten: /etc/inventory-collector/token
-          entfernen und die Rolle mit einem gültigen Schlüssel erneut ausführen.
-      when: secmon_run.rc != 0 and 'unauthorized' in (secmon_log.stdout | default(''))
-
-    - name: Sonst gescheiterter Lauf
-      ansible.builtin.fail:
-        msg: "{{ inventory_hostname }}: der Lauf des Collectors ist gescheitert: {{ secmon_log.stdout | default('') }}"
-      when: secmon_run.rc != 0 and 'unauthorized' not in (secmon_log.stdout | default(''))
-
-- name: Einrichten, wenn der Server noch keine Kennung hat
-  when: not secmon_token.stat.exists or secmon_token.stat.size == 0
+- name: Signierte Einrichtung oder Aktualisierung
+  vars:
+    secmon_has_token: "{{ secmon_token.stat.exists and secmon_token.stat.size > 0 }}"
   block:
     - name: Einrichtungsschlüssel vorhanden
+      when: not secmon_has_token
       ansible.builtin.assert:
         that:
           - secmon_setup_key is match('^smk_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$')
@@ -78,14 +77,13 @@
         url: "{{ secmon_platform_url }}/collector/{{ secmon_collector_version }}/{{ item }}"
         dest: "{{ secmon_work.path }}/{{ item }}"
         mode: "0644"
-      loop: "{{ ['SHA256SUMS', 'install.sh'] + (['SHA256SUMS.sig'] if secmon_allowed_signers else []) }}"
+      loop: [SHA256SUMS, install.sh, SHA256SUMS.sig]
 
     - name: Schlüsselzeile der Veröffentlichung ablegen
       ansible.builtin.copy:
         content: "{{ secmon_allowed_signers }}\n"
         dest: "{{ secmon_work.path }}/allowed_signers"
         mode: "0644"
-      when: secmon_allowed_signers | length > 0
 
     - name: Signatur von SHA256SUMS prüfen
       ansible.builtin.shell:
@@ -94,7 +92,6 @@
           -n secmon-collector-release -s SHA256SUMS.sig < SHA256SUMS
         chdir: "{{ secmon_work.path }}"
       changed_when: false
-      when: secmon_allowed_signers | length > 0
 
     - name: SHA256SUMS ist die Liste, die die Plattform nennt, und install.sh steht darin
       ansible.builtin.shell:
@@ -108,29 +105,61 @@
       ansible.builtin.command:
         argv: >-
           {{ ['sh', 'install.sh', '--platform', secmon_platform_url,
-              '--sums-sha256', secmon_sums_sha256, '--key-stdin', '--yes']
-             + (['--allowed-signers', 'allowed_signers'] if secmon_allowed_signers else [])
+              '--sums-sha256', secmon_sums_sha256, '--yes']
+             + ([] if secmon_has_token else ['--key-stdin'])
+             + (['--collect', secmon_collect | join(',')] if secmon_collect is not none else [])
+             + ([] if secmon_no_names is none else ['--no-names' if secmon_no_names else '--names'])
+             + ['--allowed-signers', 'allowed_signers']
              + (['--host-label', secmon_host_label] if secmon_host_label else []) }}
         chdir: "{{ secmon_work.path }}"
-        stdin: "{{ secmon_setup_key }}"
+        stdin: "{{ '' if secmon_has_token else secmon_setup_key }}"
       # Der Schlüssel steht in den Argumenten des Moduls; nichts davon ins Protokoll. Ein Fehler
       # wird in der nächsten Aufgabe gemeldet, aus der Ausgabe von install.sh allein.
       no_log: true
       failed_when: false
       register: secmon_install
 
-    - name: Scheitert die Einrichtung, sagen warum (die Ausgabe trägt den Schlüssel nicht)
+    - name: Gilt die Kennung nicht mehr, sagen was zu tun ist
       ansible.builtin.fail:
-        msg: "{{ inventory_hostname }}: {{ (secmon_install.stderr_lines | default([]))[-3:] | join(' ') }}"
-      when: secmon_install.rc is defined and secmon_install.rc != 0
+        msg: >-
+          {{ inventory_hostname }}: Die Kennung des Servers gilt nicht mehr (Einrichtung ohne
+          Prüfwert verfallen oder widersprochen). Neu einrichten: /etc/inventory-collector/token
+          entfernen und die Rolle mit einem gültigen Schlüssel erneut ausführen.
+      when:
+        - secmon_has_token
+        - secmon_install.rc | default(1) != 0
+        - "'Abbruch: Die Kennung des Servers gilt nicht mehr.' in (secmon_install.stderr_lines | default([]))"
+
+    - name: Offenen Besitzwechsel bei gesperrter Suche melden
+      ansible.builtin.fail:
+        msg: >-
+          {{ inventory_hostname }}: Startprüfung A fehlgeschlagen. Kein automatischer Versand.
+          Nur ein separat gestartetes run als inventory-collector kann direkte Hostdaten mit
+          unvollständiger Suche melden. Dienstprotokoll und Drop-ins der Suche prüfen,
+          Ursache beheben und Einrichtung wiederholen.
+      when:
+        - secmon_install.rc | default(1) != 0
+        - "secmon_install.stderr_lines | default([]) | select('match', '^Abbruch: Startprüfung A fehlgeschlagen[.]') | list | length > 0"
+
+    - name: Gescheiterte Einrichtung melden
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }}: Einrichtung fehlgeschlagen. Dienstprotokoll prüfen."
+      when: secmon_install.rc | default(1) != 0
 
     - name: Prüfwert des Servers (in der Plattform unter „Warten auf den Prüfwert“ eintragen)
       ansible.builtin.debug:
-        msg: "{{ inventory_hostname }}: {{ secmon_install.stdout_lines | select('match', '^Prüfwert: ') | first | default('kein Prüfwert') }}"
+        msg: "{{ inventory_hostname }}: {{ secmon_install.stdout_lines | select('match', '^Prüfwert: [0-9A-F]{4}-[0-9A-F]{4}$') | first | default('kein Prüfwert') }}"
 
   always:
     - name: Arbeitsverzeichnis entfernen
-      ansible.builtin.file:
-        path: "{{ secmon_work.path }}"
-        state: absent
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          for item in SHA256SUMS SHA256SUMS.sig install.sh allowed_signers; do
+            if [ ! -L "$item" ] && [ -f "$item" ] && [ "$(stat -c %h "$item")" = 1 ]; then
+              unlink "$item"
+            fi
+          done
+          rmdir -- {{ secmon_work.path | quote }}
+        chdir: "{{ secmon_work.path }}"
       when: secmon_work.path is defined

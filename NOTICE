@@ -36,3 +36,19 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The public module list in internal/identity/public_modules.go is adapted from
+the Go Vulnerability Database by The Go Authors (https://vuln.go.dev/index/modules.json).
+Only exact module paths are retained and sorted, excluding stdlib and toolchain.
+This data is licensed under Creative Commons Attribution 4.0 International
+(https://creativecommons.org/licenses/by/4.0/). The generated file records
+the retrieval date and SHA-256 of the source.
+
+The Maven groups and npm, PyPI, Composer and crates.io package names in
+internal/identity/public_packages.go are adapted from the GitHub Advisory
+Database by GitHub and contributors (https://github.com/github/advisory-database).
+Names from reviewed GHSA entries are deduplicated and sorted, with PyPI names
+normalized. Withdrawals and malware are excluded. This data is licensed under
+Creative Commons Attribution 4.0 International
+(https://creativecommons.org/licenses/by/4.0/). The generated file records
+the export URL, retrieval date and source SHA-256.

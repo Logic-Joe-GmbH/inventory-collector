@@ -1,0 +1,192 @@
+{
+  "about": [
+    "The header of a plugin folder from its PHP files with a header (Plugin Name:): the version of <folder>.php written exactly so; else of the only file with a header; else the version all share; else unknown, also when more PHP files than read were left and <folder>.php has no header. Update URI from the same file; else other when any file says other, else wordpress.org when any says so.",
+    "The collector reads <folder>.php first, then the other PHP files in the order of their bytes, at most 50. Nothing of this lowers the status of the target."
+  ],
+  "cases": [
+    {
+      "name": "the file named like the folder",
+      "folder": "toolkit",
+      "files": [
+        {
+          "name": "a-extra.php",
+          "version": "9.0",
+          "updateUri": null
+        },
+        {
+          "name": "toolkit.php",
+          "version": "3.1",
+          "updateUri": "wordpress.org"
+        },
+        {
+          "name": "zz.php",
+          "version": "9.1",
+          "updateUri": "other"
+        }
+      ],
+      "expect": {
+        "header": true,
+        "version": "3.1",
+        "updateUri": "wordpress.org",
+        "file": "toolkit.php"
+      }
+    },
+    {
+      "name": "the file named like the folder without a version",
+      "folder": "toolkit",
+      "files": [
+        {
+          "name": "toolkit.php",
+          "version": null,
+          "updateUri": null
+        },
+        {
+          "name": "a.php",
+          "version": "1.0",
+          "updateUri": null
+        }
+      ],
+      "expect": {
+        "header": true,
+        "version": null,
+        "updateUri": null,
+        "file": "toolkit.php"
+      }
+    },
+    {
+      "name": "named exactly: Kit.php is not kit.php",
+      "folder": "kit",
+      "files": [
+        {
+          "name": "Kit.php",
+          "version": "2.0",
+          "updateUri": null
+        },
+        {
+          "name": "a.php",
+          "version": "1.0",
+          "updateUri": null
+        }
+      ],
+      "expect": {
+        "header": true,
+        "version": null,
+        "updateUri": null,
+        "file": null
+      }
+    },
+    {
+      "name": "the only file with a header",
+      "folder": "addon",
+      "files": [
+        {
+          "name": "addon-pro.php",
+          "version": "1.4",
+          "updateUri": "other"
+        }
+      ],
+      "expect": {
+        "header": true,
+        "version": "1.4",
+        "updateUri": "other",
+        "file": "addon-pro.php"
+      }
+    },
+    {
+      "name": "several files, one version",
+      "folder": "twins",
+      "files": [
+        {
+          "name": "one.php",
+          "version": "2.2.0",
+          "updateUri": null
+        },
+        {
+          "name": "two.php",
+          "version": "2.2.0",
+          "updateUri": "wordpress.org"
+        }
+      ],
+      "expect": {
+        "header": true,
+        "version": "2.2.0",
+        "updateUri": "wordpress.org",
+        "file": null
+      }
+    },
+    {
+      "name": "several files, several versions: unknown; other before wordpress.org",
+      "folder": "kit",
+      "files": [
+        {
+          "name": "beta.php",
+          "version": "1.0.1",
+          "updateUri": "wordpress.org"
+        },
+        {
+          "name": "alpha.php",
+          "version": "1.0.0",
+          "updateUri": "other"
+        }
+      ],
+      "expect": {
+        "header": true,
+        "version": null,
+        "updateUri": "other",
+        "file": null
+      }
+    },
+    {
+      "name": "more files than read, without the file of the folder: unknown",
+      "folder": "big",
+      "files": [
+        {
+          "name": "one.php",
+          "version": "1.0.0",
+          "updateUri": null
+        }
+      ],
+      "moreFilesUnread": true,
+      "expect": {
+        "header": true,
+        "version": null,
+        "updateUri": null,
+        "file": null
+      }
+    },
+    {
+      "name": "more files than read, with the file of the folder",
+      "folder": "big",
+      "files": [
+        {
+          "name": "big.php",
+          "version": "4.0.0",
+          "updateUri": null
+        },
+        {
+          "name": "one.php",
+          "version": "1.0.0",
+          "updateUri": null
+        }
+      ],
+      "moreFilesUnread": true,
+      "expect": {
+        "header": true,
+        "version": "4.0.0",
+        "updateUri": null,
+        "file": "big.php"
+      }
+    },
+    {
+      "name": "no file with a header",
+      "folder": "nohead",
+      "files": [],
+      "expect": {
+        "header": false,
+        "version": null,
+        "updateUri": null,
+        "file": null
+      }
+    }
+  ]
+}

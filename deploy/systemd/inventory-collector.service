@@ -4,7 +4,7 @@
 [Unit]
 Description=Inventory collector (reports software versions, nothing else)
 # The discovery of applications runs before every run; if it
-# fails, the run reports what the last discovery found.
+# fails, report a gap alongside the direct host inventory.
 Wants=network-online.target inventory-collector-discover.service
 After=network-online.target inventory-collector-discover.service
 
@@ -12,10 +12,10 @@ After=network-online.target inventory-collector-discover.service
 Type=oneshot
 ExecStart=/usr/local/bin/inventory-collector run
 
-# Its own user, no additional groups. Created by sysusers.d/inventory-collector.conf.
+# Read-only membership in the discovery group. Created by sysusers.d/inventory-collector.conf.
 User=inventory-collector
 Group=inventory-collector
-SupplementaryGroups=
+SupplementaryGroups=inventory-discovery-read
 
 # The only places the service can write: state (last checksum, counter) and log.
 StateDirectory=inventory-collector
@@ -54,12 +54,18 @@ TemporaryFileSystem=/:ro
 BindReadOnlyPaths=/usr/local/bin/inventory-collector
 BindReadOnlyPaths=/etc/inventory-collector
 BindReadOnlyPaths=-/usr/lib/os-release
-BindReadOnlyPaths=-/var/lib/dpkg/status
+# The package database: the directory, not the status file alone. dpkg puts a new status
+# file in place when it takes its journal (updates/) in; a file bound in by itself would keep
+# showing the replaced one. Of the directory the program opens only the status file and the
+# entries of the journal.
+BindReadOnlyPaths=-/var/lib/dpkg
 BindReadOnlyPaths=-/var/lib/apt/lists
 BindReadOnlyPaths=-/etc/resolv.conf
 BindReadOnlyPaths=-/etc/ssl/certs/ca-certificates.crt
-# What the discovery found: the list and copies of the lockfiles, not the
-# directories of the applications.
+BindReadOnlyPaths=-/var/lib/rpm -/usr/lib/sysimage/rpm
+BindReadOnlyPaths=-/lib/apk/db -/var/cache/apk -/etc/apk/repositories
+BindReadOnlyPaths=-/sys/kernel/livepatch
+# Only validated generation files. The list service has its own directory.
 BindReadOnlyPaths=-/var/lib/inventory-collector-discovery
 # Whether the host asks for a restart and for which packages (Debian, Ubuntu);
 # missing files mean "not reported".
@@ -73,8 +79,8 @@ BindReadOnlyPaths=-/run/reboot-required.pkgs
 BindReadOnlyPaths=-/proc/sys/kernel/osrelease:/run/inventory-collector/osrelease
 BindReadOnlyPaths=-/proc/sys/kernel/version:/run/inventory-collector/kernel-version
 # What the configuration of this host names (lockfiles, files of product rules,
-# the container list, the directories for syft) is bound in by a drop-in, file
-# by file: see inventory-collector.service.d/paths.conf.example.
+# never the local container list) is bound in by a drop-in, file by file: see
+# inventory-collector.service.d/paths.conf.example.
 BindPaths=/var/lib/inventory-collector /var/log/inventory-collector
 MountAPIVFS=yes
 ProtectSystem=strict

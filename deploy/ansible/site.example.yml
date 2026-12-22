@@ -11,7 +11,7 @@
     - secmon.vault.yml
   vars:
     secmon_platform_url: "https://ingest.example.com"
-    secmon_collector_version: "0.4.2"
+    secmon_collector_version: "0.6.0"
     secmon_sums_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
     secmon_allowed_signers: 'collector-release namespaces="secmon-collector-release" ssh-ed25519 AAAA…'
   roles:

@@ -16,6 +16,12 @@ type yamlNode struct {
 	children map[string]*yamlNode
 }
 
+// mapping also recognizes the empty flow map used for leaf snapshots.
+// Nonempty flow collections cannot establish a dependency graph.
+func (n *yamlNode) mapping() bool {
+	return n != nil && n.children != nil
+}
+
 // child returns the entry of a mapping; nil-safe, so lookups can be chained.
 func (n *yamlNode) child(key string) *yamlNode {
 	if n == nil || n.children == nil {
@@ -137,6 +143,9 @@ func (p *yamlParser) mapping(indent, depth int) (*yamlNode, error) {
 					entry = nested
 				}
 			}
+		case value == "{}":
+			entry.opaque = true // preserve the legacy projection
+			entry.children = map[string]*yamlNode{}
 		case value[0] == '{' || value[0] == '[' || value[0] == '|' || value[0] == '>':
 			entry.opaque = true
 			p.skipDeeper(indent, false)

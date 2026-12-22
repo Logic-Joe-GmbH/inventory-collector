@@ -1,0 +1,27 @@
+package fsaccess
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Test-only Go overlay. Keep the actual root mount and real descriptors,
+// add unrelated synthetic mounts, copy both tables on every revalidation.
+func MeasureRoot(prefix string) (*Root, error) {
+	raw, err := liveTable(0)
+	if err != nil {
+		return nil, err
+	}
+	tab, err := parseTable(raw)
+	if err != nil {
+		return nil, err
+	}
+	m := tab.at("/")
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d 1 %d:%d / / ro - ext4 local rw\n", m.ID, m.Device>>8&4095, m.Device&255|m.Device>>12&^255)
+	for i := 1; i < 2000; i++ {
+		fmt.Fprintf(&b, "%d %d 0:3 / /volume%d rw - tmpfs tmpfs rw\n", 9000000+i, m.ID, i)
+	}
+	return newRoot(0, Policy{Allow: func(p string) bool { return strings.HasPrefix(p, prefix+"/var/lib/dpkg/") }}, nil,
+		func(int) ([]byte, error) { return []byte(b.String()), nil })
+}

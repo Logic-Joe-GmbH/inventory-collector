@@ -1,6 +1,9 @@
 package discover
 
 import (
+	"github.com/logic-joe-gmbh/inventory-collector/internal/config"
+	"github.com/logic-joe-gmbh/inventory-collector/internal/identity"
+	"github.com/logic-joe-gmbh/inventory-collector/internal/readers"
 	"io"
 	"io/fs"
 	"os"
@@ -9,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/logic-joe-gmbh/inventory-collector/internal/fsaccess"
 )
@@ -20,6 +24,8 @@ const composerLock = `{"packages":[{"name":"laravel/framework","version":"v11.9.
 type testRoot struct {
 	t    *testing.T
 	root string
+	// files: the file access of the last pipeline, with what it opened.
+	files *fsaccess.Discovery
 }
 
 func newRoot(t *testing.T) *testRoot {
@@ -62,11 +68,12 @@ func (r *testRoot) find(options Options) (Result, *fsaccess.Discovery) {
 	Allow(files, r.root)
 	options.SystemRoot = r.root
 	if options.Salt == nil {
-		options.Salt = []byte("salt-of-the-test")
+		options.Salt = []byte(strings.Repeat("s", 32))
 	}
 	if options.IsPerson == nil {
 		options.IsPerson = func(uint32) bool { return false }
 	}
+	options.Names, _ = (&config.Config{DiscoveryNoLabels: options.NoLabels}).Names(options.Salt, nil)
 	return Find(files, options), files
 }
 
@@ -151,23 +158,26 @@ func TestDirectoriesOfPersons(t *testing.T) {
 	files := fsaccess.NewDiscovery(inodeOwners{inner: fsaccess.OS{}, persons: persons})
 	Allow(files, r.root)
 	result := Find(files, Options{
-		SystemRoot: r.root, Salt: []byte("salt"),
+		SystemRoot: r.root, Salt: []byte(strings.Repeat("s", 32)), Names: testPolicy(),
 		IsPerson: func(uid uint32) bool { return uid == personUID },
 	})
 	got := map[string]Application{}
 	for _, app := range result.Applications {
-		got[app.Label] = app
+		if !strings.HasPrefix(app.Label, "app-") {
+			t.Errorf("personal label %q", app.Label)
+		}
+		got[app.Origin] = app
 	}
-	if _, ok := got["shop"]; ok {
+	if _, ok := got[OriginHome]; ok || len(result.Applications) != 2 {
 		t.Errorf("a directory of a person below /home was looked into: %s", labels(result))
 	}
-	if app, ok := got["worker"]; !ok || app.Origin != OriginUnit || app.Owner != OwnerUser {
+	if app, ok := got[OriginUnit]; !ok || app.Origin != OriginUnit || app.Owner != OwnerUser {
 		t.Errorf("worker: %+v (%s)", app, labels(result))
 	}
-	if _, ok := got["alice"]; ok {
+	if got[OriginSrv].Owner != OwnerUser || strings.Contains(labels(result), "alice") {
 		t.Errorf("the name of a person's directory is a label: %s", labels(result))
 	}
-	if app, ok := got["composer-app"]; !ok || app.Origin != OriginSrv {
+	if app, ok := got[OriginSrv]; !ok || app.Origin != OriginSrv {
 		t.Errorf("the application below /srv/alice: %s", labels(result))
 	}
 	// The home of bob holds a lockfile and was not looked into: it is counted
@@ -177,10 +187,10 @@ func TestDirectoriesOfPersons(t *testing.T) {
 	}
 	// Included by the administrator, it is looked into.
 	included := Find(files, Options{
-		SystemRoot: r.root, Salt: []byte("salt"), Include: []string{"/home/bob"},
+		SystemRoot: r.root, Salt: []byte(strings.Repeat("s", 32)), Names: testPolicy(), Include: []string{"/home/bob"},
 		IsPerson: func(uid uint32) bool { return uid == personUID },
 	})
-	if included.SkippedPersons != 0 || !strings.Contains(labels(included), "shop") {
+	if included.SkippedPersons != 0 || len(included.Applications) != 3 || strings.Contains(labels(included), "shop") {
 		t.Errorf("included: %s, skipped %d", labels(included), included.SkippedPersons)
 	}
 }
@@ -263,10 +273,7 @@ func TestGenerationsReplaceCurrentInOneStep(t *testing.T) {
 	if err := os.Mkdir(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	// The layout before: current/ as a directory with an old list.
-	if err := os.MkdirAll(filepath.Join(dir, "current"), 0o750); err != nil {
-		t.Fatal(err)
-	}
+	// Migration removes the old layout before handing the directory over.
 	uid := uint32(os.Getuid())
 	var generations []string
 	for round := 0; round < 3; round++ {
@@ -281,7 +288,7 @@ func TestGenerationsReplaceCurrentInOneStep(t *testing.T) {
 		generations = append(generations, target)
 		list, gen := Current(dir)
 		found, err := Load(fsaccess.OS{}, list, gen, uid)
-		if err != nil || len(found.Applications) != 1 || found.Applications[0].Path != filepath.Join(dir, target, found.Applications[0].Key) {
+		if err != nil || len(found.Applications) != 1 || found.Applications[0].Path != "" {
 			t.Fatalf("load: %+v %v", found, err)
 		}
 		if found.Applications[0].Origin != OriginWWW || found.Applications[0].Owner != OwnerSystem {
@@ -296,7 +303,7 @@ func TestGenerationsReplaceCurrentInOneStep(t *testing.T) {
 	for _, entry := range entries {
 		names = append(names, entry.Name())
 	}
-	want := map[string]bool{"current": true, generations[1]: true, generations[2]: true}
+	want := map[string]bool{"salt": true, "attempt": true, "complete": true, "current": true, generations[1]: true, generations[2]: true}
 	if len(names) != len(want) {
 		t.Fatalf("left in the directory: %v", names)
 	}
@@ -335,7 +342,7 @@ func TestTheListCarriesBoundsAndContainers(t *testing.T) {
 		t.Fatal(err)
 	}
 	found, err = Load(fsaccess.OS{}, list, gen, uid)
-	if err != nil || len(found.Applications) != 1 || found.Containers != "" {
+	if err == nil || len(found.Applications) != 0 {
 		t.Fatalf("older list: %+v %v", found, err)
 	}
 }
@@ -414,7 +421,7 @@ func TestDirectoryOfAPersonBelowVarWww(t *testing.T) {
 	files := fsaccess.NewDiscovery(inodeOwners{inner: fsaccess.OS{}, persons: persons})
 	Allow(files, r.root)
 	result := Find(files, Options{
-		SystemRoot: r.root, Salt: []byte("salt"),
+		SystemRoot: r.root, Salt: []byte(strings.Repeat("s", 32)), Names: testPolicy(),
 		IsPerson: func(uid uint32) bool { return uid == personUID },
 	})
 	if len(result.Applications) != 1 {
@@ -470,18 +477,75 @@ func TestASwappedDirectoryNeverLeadsOut(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, gen := Current(dir)
-		for _, found := range written.Applications {
-			data, err := os.ReadFile(filepath.Join(gen, found.Key, "composer.lock"))
+		if len(written.Applications) > 0 {
+			data, err := os.ReadFile(filepath.Join(gen, inventoryFile))
 			if err != nil {
-				continue
+				t.Fatal(err)
 			}
 			copies++
 			if strings.Contains(string(data), "BAIT-swap") {
-				t.Fatalf("round %d: the file behind the link was copied", round)
+				t.Fatalf("round %d: foreign data", round)
 			}
 		}
 	}
 	if copies == 0 {
 		t.Log("the own lockfile was never caught between two swaps")
+	}
+}
+
+func testPolicy() *identity.Policy {
+	p, _ := (&config.Config{}).Names([]byte(strings.Repeat("s", 32)), nil)
+	return p
+}
+func fixtureStore(dir string, uid uint32) Store {
+	return Store{dir, strings.Repeat("f", 32), uid, uint32(os.Getgid()), time.Now().UTC()}
+}
+func Write(files *fsaccess.Discovery, dir string, result Result, uid uint32) (Result, error) {
+	s := fixtureStore(dir, uid)
+	if _, err := os.Stat(filepath.Join(dir, "salt")); os.IsNotExist(err) {
+		if err := os.WriteFile(filepath.Join(dir, "salt"), []byte(strings.Repeat("s", 32)), 0600); err != nil {
+			return result, err
+		}
+	}
+	a, b, err := s.Begin(false, readers.NewBudget())
+	if err != nil {
+		return result, err
+	}
+	names := testPolicy()
+	l, inv, obs := assembleSources(files, &result, &config.Config{}, Stamp{a.Generation, s.Now}, true, names, nil)
+	if hasJS(inv.Targets) {
+		l.KeyID = names.KeyID()
+		inv.JSProof = jsProof(l)
+	}
+	if err := s.publish(a, l, inv, obs, result, b); err != nil {
+		return result, err
+	}
+	_, _, err = s.Begin(true, readers.NewBudget())
+	return result, err
+}
+func Current(dir string) (string, string) {
+	name, _ := os.Readlink(filepath.Join(dir, "current"))
+	return filepath.Join(dir, name, listFile), filepath.Join(dir, name)
+}
+func Load(_ fsaccess.FS, _, gen string, uid uint32) (Found, error) {
+	return fixtureStore(filepath.Dir(gen), uid).Load(&config.Config{})
+}
+
+func TestRegistryUsesResolvedReleaseAndOnlyCoveredHostFiles(t *testing.T) {
+	r := newRoot(t)
+	r.file("/var/www/service/releases/42/composer.lock", composerLock)
+	r.file("/var/www/service/releases/42/node_modules/.package-lock.json", "{}")
+	r.link("releases/42", "/var/www/service/current")
+	result, _ := r.find(Options{})
+	if len(result.Applications) != 1 {
+		t.Fatal("missing release")
+	}
+	app := result.Applications[0]
+	host := registeredApplication(app, true)
+	if !strings.HasSuffix(host.Dir, "/var/www/service/releases/42") || len(host.Covered) != 1 || host.Covered[0] != "composer.lock" {
+		t.Fatal(host)
+	}
+	if len(registeredApplication(app, false).Covered) != 0 {
+		t.Fatal("container manifest suppressed")
 	}
 }

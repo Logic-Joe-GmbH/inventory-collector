@@ -9,6 +9,10 @@ import (
 	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"github.com/logic-joe-gmbh/inventory-collector/internal/identity"
+	"github.com/logic-joe-gmbh/inventory-collector/internal/readers"
 	"io"
 	"io/fs"
 	"path/filepath"
@@ -17,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/logic-joe-gmbh/inventory-collector/internal/cms"
 	"github.com/logic-joe-gmbh/inventory-collector/internal/config"
 	"github.com/logic-joe-gmbh/inventory-collector/internal/detect"
 	"github.com/logic-joe-gmbh/inventory-collector/internal/fsaccess"
@@ -30,12 +35,11 @@ const (
 	maxEntries       = 2000
 	maxApplications  = 64
 	maxLockfileBytes = 50 << 20
-	// maxTotalBytes: what one discovery copies at most, over all lockfiles. The
-	// directory keeps the copies of this discovery and of the one before.
+	// maxTotalBytes: what one discovery evaluates at most, over all lockfiles.
 	maxTotalBytesDefault = 200 << 20
 	maxConfigBytes       = 1 << 20
 	maxConfigFiles       = 500
-	maxLinkHops          = 16
+	maxLinkHops          = 40
 	// sparseFactor: a lockfile that occupies less than a sixteenth of its size on
 	// disk is mostly holes, not text (compression of text stays well above that).
 	sparseFactor = 16
@@ -44,7 +48,7 @@ const (
 	personUIDFrom = 1000
 )
 
-// maxTotalBytes: the bound over all copies of one discovery (a variable for tests).
+// maxTotalBytes: the bound over all manifests of one discovery (a variable for tests).
 var maxTotalBytes int64 = maxTotalBytesDefault
 
 // Origins of a found application, coarse: where it was found. Sent with it, so
@@ -99,12 +103,23 @@ var generic = map[string]bool{
 	"site": true, "dist": true, "build": true, "docroot": true, "webroot": true, "code": true,
 }
 
-// Lockfile name → kind of the configuration.
-var kindOf = map[string]string{
-	"composer.lock":     "composer",
-	"package-lock.json": "npm",
-	"pnpm-lock.yaml":    "pnpm",
+func wireKind(kind string) string {
+	if kind == "pipenv" {
+		return "pipfile"
+	}
+	return kind
 }
+
+// Lockfile name → kind of the configuration.
+var kindOf = func() map[string]string {
+	m := map[string]string{}
+	for _, p := range readers.LockfilePatterns() {
+		if !strings.Contains(p.Pattern, "/") {
+			m[strings.ReplaceAll(p.Pattern, "*", "")] = wireKind(p.Kind)
+		}
+	}
+	return m
+}()
 
 var (
 	nginxRoot      = regexp.MustCompile(`^\s*root\s+["']?(/[^"';\s]+)["']?\s*;`)
@@ -116,6 +131,9 @@ var (
 
 // Options come from the configuration and the program, never from what was found.
 type Options struct {
+	Slot                   identity.SlotKey
+	Names                  *identity.Policy
+	AppsOff, ContainersOff bool
 	// SystemRoot is prepended to every place. Empty on a real host.
 	SystemRoot string
 	// Exclude: directories (on the host, without the system root) not looked into.
@@ -124,6 +142,7 @@ type Options struct {
 	Include []string
 	// Configured: directories of applications the configuration names (as written there).
 	Configured []string
+	Legacy     bool
 	// NoLabels: applications are named by their key only.
 	NoLabels bool
 	// ContainerList: the configuration names the list of the container timer.
@@ -133,6 +152,10 @@ type Options struct {
 	// IsPerson tells the account of a person from a system or service account;
 	// nil: from uid 1000 on, as Debian and Ubuntu count.
 	IsPerson func(uid uint32) bool
+	// CMSOff: no CMS is read (discovery_cms_off). CMSContentDirs: the content directories the
+	// administrator named (cms_content_dirs), paths on the host.
+	CMSOff         bool
+	CMSContentDirs []config.ContentDir
 }
 
 // FileID names one file whatever path leads to it, with its size when it was found.
@@ -143,6 +166,12 @@ type FileID struct {
 
 // Application is one found application.
 type Application struct {
+	// One-based index of a configured directory also reached by the host
+	// walk. The index grants no access and never leaves this process.
+	cmsSite    int
+	Configured bool
+	Marker     string
+	Instance   identity.InstanceKey
 	// Key is stable as long as the directory stays where it is; the platform assigns by it.
 	Key   string
 	Label string
@@ -153,14 +182,16 @@ type Application struct {
 	Owner  string
 	// Lockfiles: kind → name of the file in Dir. Never sent.
 	Lockfiles map[string]string
-	// Files: kind → the file that was found there; a copy is made only of that file.
+	// Files: kind → the file that was found there; only that file is evaluated.
 	Files map[string]FileID
 	// Dir: the real path of the directory on the host, below DirRoot; DirID: the
-	// directory that was found there. The copy opens it again without following a
+	// directory that was found there. Evaluation opens it again without following a
 	// link and only if it is still that directory.
 	DirRoot string
 	Dir     string
 	DirID   FileID
+	// CMS: the installations of WordPress and Shopware in it, with their extensions.
+	CMS []cms.Installation
 }
 
 // Containers: what became of the containers of the host.
@@ -172,6 +203,10 @@ const (
 
 // Result of one discovery.
 type Result struct {
+	cmsOnly      bool
+	Reason       string
+	Retry        bool
+	SkippedHomes int
 	Applications []Application
 	Packages     int
 	Runtimes     []string
@@ -186,13 +221,38 @@ type Result struct {
 	// CopyErrors: for each of them the kind, the label and the reason, without a
 	// path (set by Write; for the journal, not part of the list).
 	CopyErrors []string
+	// CMSRefused: files of CMS extensions the list of refused names kept closed; the
+	// extension is reported with an unknown version (for the journal and the summary).
+	CMSRefused int
+	// ContentDirs: per entry of cms_content_dirs, in its order, what the discovery made of it
+	// (ContentDirUsed or why it had no effect). ContentDirsOf: the fingerprint of those entries,
+	// so that the run tells a list of other entries from one of the configuration it reads.
+	ContentDirs   []string
+	ContentDirsOf string
+}
+
+// ContentDirsFingerprint: the first 16 hexadecimal characters of SHA-256 over the entries of
+// cms_content_dirs as JSON; empty without entries.
+func ContentDirsFingerprint(entries []config.ContentDir) string {
+	if len(entries) == 0 {
+		return ""
+	}
+	data, err := json.Marshal(entries)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])[:16]
 }
 
 type finder struct {
+	cmsGaps int
 	files   *fsaccess.Discovery
 	options Options
 	listed  int
 	limited bool
+	// refused: files of CMS extensions the list of refused names kept closed.
+	refused int
 	// skipped: real paths of home directories of persons with lockfiles that
 	// were not looked into.
 	skipped []string
@@ -302,6 +362,8 @@ func Allow(files *fsaccess.Discovery, root string) {
 	}
 	files.AllowConfigDir(filepath.Join(root, systemdDir), func(name string) bool { return strings.HasSuffix(name, ".service") })
 	files.AllowFile(filepath.Join(root, dpkgStatus))
+	// The journal of dpkg stands over its status file (the entries are named with digits).
+	files.AllowConfigDir(detect.DpkgJournalDir(root), detect.IsDpkgJournalName)
 }
 
 // Find looks at the usual places and returns what it found. It does not fail:
@@ -309,6 +371,9 @@ func Allow(files *fsaccess.Discovery, root string) {
 // and taken only if that stays within the directory it was found in; one
 // directory counts once, whatever links lead to it.
 func Find(files *fsaccess.Discovery, options Options) Result {
+	if options.Slot == "" {
+		options.Slot = identity.Host
+	}
 	f := &finder{files: files, options: options}
 	byDir := map[string]candidate{}
 	add := func(c candidate) {
@@ -332,6 +397,13 @@ func Find(files *fsaccess.Discovery, options Options) Result {
 			add(candidate{dir: candidateDir, root: dirs[len(dirs)-1], origin: OriginUnit})
 		}
 	}
+	if options.Slot != identity.Host {
+		// Container images frequently install directly at the application root.
+		for _, dir := range []string{"/app", "/usr/src/app", "/home/node/app"} {
+			files.AllowTree(f.full(dir))
+			f.walk(f.full(dir), 1, candidate{dir: dir, root: dir, origin: OriginUnit}, add)
+		}
+	}
 	for _, place := range treeRoots {
 		f.walkRoot(place, add)
 	}
@@ -347,26 +419,35 @@ func Find(files *fsaccess.Discovery, options Options) Result {
 		return ordered[i].dir < ordered[j].dir
 	})
 
-	// A directory the configuration names already is not found a second time,
-	// whatever path the configuration gives for it.
+	// Reserve configured applications, never nominate paths from the
+	// configuration. Only an independently reached candidate can supply CMS.
 	seen := map[[2]uint64]bool{}
-	for _, configured := range options.Configured {
+	reserved := map[[2]uint64]int{}
+	for i, configured := range options.Configured {
 		if real, ok := f.resolve(f.host(filepath.Clean(configured))); ok {
 			if info, err := files.Stat(f.full(real)); err == nil {
-				seen[[2]uint64{info.Dev, info.Ino}] = true
+				id := [2]uint64{info.Dev, info.Ino}
+				if reserved[id] != 0 {
+					reserved[id] = -1
+				} else {
+					reserved[id] = i + 1
+				}
 			}
 		}
 	}
 
-	result := Result{}
-	labels := map[string]int{}
-	var total int64
+	// First every candidate with what lies in it: lockfiles and, unless switched off, the
+	// roots of WordPress it reaches and what its composer.lock says about a CMS.
+	var kept []*foundDir
 	for _, c := range ordered {
 		if !f.wanted(f.full(c.dir)) {
 			continue
 		}
 		real, ok := f.resolve(c.dir)
 		if !ok {
+			if f.checkCMS() && f.manual(c.dir) {
+				f.cmsGaps++
+			}
 			continue
 		}
 		root, ok := f.resolve(c.root)
@@ -378,57 +459,134 @@ func Find(files *fsaccess.Discovery, options Options) Result {
 		// swapped for a link meanwhile fails here instead of leading out of its place.
 		dir, err := files.OpenDirNoFollow(f.rootDir(), real)
 		if err != nil {
+			if f.checkCMS() && (f.manual(c.dir) || f.manual(real)) {
+				f.cmsGaps++
+			}
 			continue
 		}
 		info, err := dir.Info()
 		if err != nil || !info.IsDir {
+			if f.checkCMS() && (f.manual(c.dir) || f.manual(real)) {
+				f.cmsGaps++
+			}
 			dir.Close()
 			continue
 		}
 		id := [2]uint64{info.Dev, info.Ino}
-		if seen[id] {
+		site := reserved[id]
+		if seen[id] || site != 0 && !f.checkCMS() {
 			dir.Close()
 			continue
 		}
-		lockfiles, ids, size := lockfilesIn(dir)
-		dir.Close()
-		if len(lockfiles) == 0 {
+		if site < 0 || site == 0 && f.manual(c.dir) {
+			seen[id] = true
+			f.cmsGaps++
+			dir.Close()
+			continue
+		}
+		var lockfiles map[string]string
+		var ids map[string]FileID
+		var size int64
+		if !options.AppsOff && site == 0 {
+			lockfiles, ids, size = f.lockfilesIn(dir)
+		}
+		here := &foundDir{c: c, real: real, info: info, lockfiles: lockfiles, ids: ids, size: size}
+		if !options.CMSOff {
+			if lockfiles["composer"] == "composer.lock" {
+				here.lock = readLockSummary(dir)
+			}
+			here.wordpressRoots = f.wordpressRoots(real, site > 0)
+			if len(lockfiles) == 0 && len(here.wordpressRoots) == 0 {
+				here.marker = f.cmsMarker(real, site > 0)
+			}
+		}
+		if dir.Close() != nil && site > 0 {
+			f.cmsGaps++
 			continue
 		}
 		seen[id] = true
+		if len(lockfiles) == 0 && len(here.wordpressRoots) == 0 && here.marker == "" {
+			continue
+		}
+		kept = append(kept, here)
+	}
+	var contentDirs []string
+	if options.CMSOff {
+		for range options.CMSContentDirs {
+			contentDirs = append(contentDirs, ContentDirCMSOff)
+		}
+	} else {
+		reader := &cmsReader{f: f, budget: maxCMSReadBytes}
+		kept, contentDirs = f.cmsInstallations(kept, reader)
+		f.refused = reader.refused
+	}
+
+	result := Result{CopyFailed: f.cmsGaps, ContentDirs: contentDirs, ContentDirsOf: ContentDirsFingerprint(options.CMSContentDirs)}
+	labels := map[string]int{}
+	var total int64
+	for _, here := range kept {
+		c, real, info := here.c, here.real, here.info
+		if len(here.lockfiles) == 0 && len(here.installations) == 0 && here.marker == "" {
+			continue
+		}
 		if len(result.Applications) == maxApplications {
 			f.limited = true
 			break
 		}
-		if total+size > maxTotalBytes {
+		if total+here.size > maxTotalBytes {
 			f.limited = true
 			continue
 		}
-		total += size
-		kinds := make([]string, 0, len(lockfiles))
-		for kind := range lockfiles {
+		total += here.size
+		kinds := make([]string, 0, len(here.lockfiles))
+		for kind := range here.lockfiles {
 			kinds = append(kinds, kind)
 		}
 		sort.Strings(kinds)
-		key := keyOf(options.Salt, c.dir)
+		key := legacyApplicationKey(options.Salt, c.dir)
 		label := "app-" + key[:6]
-		if !options.NoLabels {
-			label = labelOf(c.dir, kinds[0], c.person)
+		origin := identity.SystemDirectory
+		if c.person || f.isPerson(info.UID) || f.personalAncestor(c.dir) || f.personalAncestor(real) {
+			origin = identity.PersonDirectory
 		}
-		labels[label]++
-		if labels[label] > 1 {
-			label += "-" + strconv.Itoa(labels[label])
+		candidate := c.dir
+		for candidate != "/" && generic[strings.ToLower(filepath.Base(candidate))] {
+			candidate = filepath.Dir(candidate)
 		}
+		if candidate != "/" && candidate != "/srv" && candidate != "/opt" && candidate != "/var" {
+			name, err := options.Names.Local(identity.Application, options.Slot, filepath.Join(filepath.Dir(candidate), strings.ToLower(filepath.Base(candidate))), origin, c.dir, real)
+			if err == nil && name.Label != "" && !strings.HasPrefix(name.Label, "app-") {
+				label = name.Label
+			}
+		}
+		instance, err := options.Names.Instance("application", options.Slot, real)
+		if err != nil {
+			result.CopyFailed++
+			continue
+		}
+		if options.Slot != identity.Host {
+			key = string(instance)[:16]
+			label = "app-" + key[:6]
+		}
+		base := label
+		for labels[label] != 0 {
+			labels[base]++
+			label = base[:min(34, len(base))] + "-" + strconv.Itoa(labels[base])
+		}
+		labels[label] = 1
 		owner := OwnerSystem
-		if f.isPerson(info.UID) {
+		if origin == identity.PersonDirectory {
 			owner = OwnerUser
 		}
 		result.Applications = append(result.Applications, Application{
-			Key: key, Label: label, Kind: kinds, Origin: c.origin, Owner: owner,
-			Lockfiles: lockfiles, Files: ids,
+			cmsSite: reserved[[2]uint64{info.Dev, info.Ino}],
+			Key:     key, Instance: instance, Label: label, Kind: kinds, Origin: c.origin, Owner: owner,
+			Lockfiles: here.lockfiles, Files: here.ids,
 			DirRoot: f.rootDir(), Dir: real, DirID: FileID{Dev: info.Dev, Ino: info.Ino},
+			CMS: here.installations, Marker: here.marker,
 		})
 	}
+	result.CMSRefused = f.refused
 
 	names, status := detect.InstalledPackageNames(files, options.SystemRoot)
 	if status == detect.StatusRead || status == detect.StatusTruncated {
@@ -440,7 +598,17 @@ func Find(files *fsaccess.Discovery, options Options) Result {
 		}
 	}
 	result.Containers = ContainersAbsent
+	if options.ContainersOff {
+		result.Containers = ContainersNotCollected
+	}
 	for _, sign := range containerSigns {
+		if options.ContainersOff {
+			break
+		}
+		// The host's /run is deliberately hidden in this mount namespace.
+		if options.SystemRoot == "" && sign != "/var/lib/docker" {
+			continue
+		}
 		if _, err := files.Stat(f.full(sign)); err == nil {
 			result.Containers = ContainersNotCollected
 			if options.ContainerList {
@@ -476,7 +644,7 @@ func (f *finder) included(host string) bool {
 // holdsLockfiles: a lockfile lies in dir or below it, to MaxDepth; only names
 // are looked at, nothing is opened or kept.
 func (f *finder) holdsLockfiles(dir string, depth int) bool {
-	for _, name := range fsaccess.LockfileNames {
+	for name := range kindOf {
 		if info, err := f.files.Stat(filepath.Join(dir, name)); err == nil && info.Mode.IsRegular() {
 			return true
 		}
@@ -534,6 +702,9 @@ func (f *finder) walkRoot(place treeRoot, add func(candidate)) {
 		// elsewhere its name is never a label.
 		real, ok := f.resolve(dir)
 		if !ok {
+			if f.checkCMS() && f.manual(dir) {
+				f.cmsGaps++
+			}
 			continue
 		}
 		info, err := f.files.Stat(f.full(real))
@@ -544,7 +715,7 @@ func (f *finder) walkRoot(place treeRoot, add func(candidate)) {
 		if person && place.origin == OriginHome && !f.included(dir) {
 			// Not looked into; counted if it holds lockfiles, so that it does not go
 			// unnoticed. Nothing of it is copied.
-			if f.holdsLockfiles(f.full(real), 1) {
+			if !f.options.AppsOff && f.holdsLockfiles(f.full(real), 1) {
 				f.skipped = append(f.skipped, real)
 			}
 			continue
@@ -564,7 +735,9 @@ func (f *finder) walk(dir string, depth int, top candidate, add func(candidate))
 		here.root = top.dir
 	}
 	add(here)
-	if depth == MaxDepth {
+	// An explicitly named directory can now be checked at this level.
+	// Do not use it as an entry point for new application searches below it.
+	if depth == MaxDepth || f.manual(here.dir) {
 		return
 	}
 	info, err := f.files.Stat(dir)
@@ -594,6 +767,9 @@ func (f *finder) walk(dir string, depth int, top candidate, add func(candidate))
 		info, err := f.files.Stat(path)
 		switch {
 		case err != nil:
+			if f.checkCMS() && f.manual(f.host(path)) {
+				f.cmsGaps++
+			}
 		case info.IsDir:
 			f.walk(path, depth+1, top, add)
 		case info.Mode&fs.ModeSymlink != 0:
@@ -604,7 +780,20 @@ func (f *finder) walk(dir string, depth int, top candidate, add func(candidate))
 	}
 }
 
-// wanted: not excluded, not configured already, not inside dependencies.
+func (f *finder) checkCMS() bool {
+	return f.options.Slot == identity.Host && !f.options.CMSOff && !f.options.Legacy
+}
+
+func (f *finder) manual(host string) bool {
+	for _, configured := range f.options.Configured {
+		if f.host(filepath.Clean(configured)) == host {
+			return true
+		}
+	}
+	return false
+}
+
+// Only the regular CMS walk may reconsider an already configured location.
 func (f *finder) wanted(full string) bool {
 	host := f.host(full)
 	for _, part := range strings.Split(host, "/") {
@@ -615,12 +804,7 @@ func (f *finder) wanted(full string) bool {
 	if f.excluded(host) {
 		return false
 	}
-	for _, configured := range f.options.Configured {
-		if filepath.Clean(configured) == full || filepath.Clean(configured) == host {
-			return false
-		}
-	}
-	return true
+	return f.checkCMS() || !f.manual(host)
 }
 
 // excluded: the administrator excluded the path on the host or a directory above it.
@@ -658,10 +842,10 @@ func (f *finder) rootDir() string {
 // regular files with one name, within the size bound and not mostly holes, with
 // what identifies each and their size together. With npm and pnpm both, pnpm is
 // the one the project uses.
-func lockfilesIn(dir fsaccess.Dir) (map[string]string, map[string]FileID, int64) {
+func (f *finder) lockfilesIn(dir fsaccess.Dir) (map[string]string, map[string]FileID, int64) {
 	found := map[string]string{}
 	ids := map[string]FileID{}
-	for _, name := range fsaccess.LockfileNames {
+	for name := range kindOf {
 		info, err := dir.StatAt(name)
 		if err != nil || !info.Mode.IsRegular() || info.Size > maxLockfileBytes || info.Nlink > 1 {
 			continue
@@ -670,8 +854,22 @@ func lockfilesIn(dir fsaccess.Dir) (map[string]string, map[string]FileID, int64)
 			continue
 		}
 		kind := kindOf[name]
+		if old := found[kind]; old != "" && old < name {
+			continue
+		}
 		found[kind] = name
 		ids[kind] = FileID{Dev: info.Dev, Ino: info.Ino, Size: info.Size}
+	}
+	// Installed manifests and named requirements are only evidence of a
+	// place for the registered readers. Never list vendor or node_modules.
+	for _, pattern := range readers.LockfilePatterns() {
+		if found[pattern.Kind] != "" || !strings.ContainsAny(pattern.Pattern, "*/") {
+			continue
+		}
+		name, id, ok := f.manifest(dir.Path(), strings.Split(pattern.Pattern, "/"))
+		if ok {
+			found[pattern.Kind], ids[pattern.Kind] = name, id
+		}
 	}
 	if _, pnpm := found["pnpm"]; pnpm {
 		delete(found, "npm")
@@ -684,8 +882,54 @@ func lockfilesIn(dir fsaccess.Dir) (map[string]string, map[string]FileID, int64)
 	return found, ids, size
 }
 
-// keyOf: the first 16 hexadecimal characters of SHA-256 over salt and directory.
-func keyOf(salt []byte, dir string) string {
+// Only patterns from the fixed reader table reach this walk. Every path
+// segment is checked separately, including the fixed parents of METADATA.
+func (f *finder) manifest(dir string, parts []string) (string, FileID, bool) {
+	var zero FileID
+	names := []string{parts[0]}
+	if strings.Contains(parts[0], "*") {
+		if len(parts) == 1 && !f.wanted(dir) {
+			return "", zero, false
+		}
+		if f.listed >= maxListed {
+			f.limited = true
+			return "", zero, false
+		}
+		f.listed++
+		listed, err := f.files.ReadDir(dir)
+		if err != nil {
+			return "", zero, false
+		}
+		if len(listed) > maxEntries {
+			f.limited = true
+			listed = listed[:maxEntries]
+		}
+		names = listed
+	}
+	for _, n := range names {
+		if matched, _ := filepath.Match(parts[0], n); !matched || n == "." || n == ".." || filepath.Base(n) != n {
+			continue
+		}
+		p := filepath.Join(dir, n)
+		st, err := f.files.Stat(p)
+		if err != nil || st.Mode&fs.ModeSymlink != 0 {
+			continue
+		}
+		if len(parts) == 1 {
+			if st.Mode.IsRegular() && st.Nlink == 1 && st.Size <= maxLockfileBytes && (st.Size <= 1<<20 || st.Blocks*512*sparseFactor >= st.Size) {
+				return n, FileID{Dev: st.Dev, Ino: st.Ino, Size: st.Size}, true
+			}
+		} else if st.IsDir {
+			if rest, id, ok := f.manifest(p, parts[1:]); ok {
+				return n + "/" + rest, id, true
+			}
+		}
+	}
+	return "", zero, false
+}
+
+// legacyApplicationKey: the first 16 hexadecimal characters of SHA-256 over salt and directory.
+func legacyApplicationKey(salt []byte, dir string) string {
 	hash := sha256.New()
 	hash.Write(salt)
 	hash.Write([]byte{0})
@@ -693,36 +937,15 @@ func keyOf(salt []byte, dir string) string {
 	return hex.EncodeToString(hash.Sum(nil))[:16]
 }
 
-// labelOf names an application by its directory: the last name that says
-// something (not "current", "public" and the like), never the place itself and
-// never the user name below /home or the name of a directory of a person below
-// /srv, and never a name with a dot (a host name). Otherwise by kind.
-func labelOf(dir, kind string, person bool) string {
-	parts := strings.Split(strings.Trim(dir, "/"), "/")
-	floor := 0
-	switch {
-	case len(parts) >= 2 && parts[0] == "var" && parts[1] == "www":
-		floor = 2
-	case len(parts) >= 2 && parts[0] == "home":
-		floor = 2
-	case len(parts) >= 1 && (parts[0] == "srv" || parts[0] == "opt"):
-		floor = 1
-	}
-	// The directory of the first level belongs to a person: its name is a user name.
-	if person && parts[0] != "home" {
-		floor++
-	}
-	for index := len(parts) - 1; index >= floor; index-- {
-		name := strings.ToLower(parts[index])
-		if generic[name] {
-			continue
+// Check aliases too, including a web root named directly by a unit.
+func (f *finder) personalAncestor(p string) bool {
+	for ; p != "/" && p != "."; p = filepath.Dir(p) {
+		st, err := f.files.Stat(f.full(p))
+		if err != nil || st.Mode&fs.ModeSymlink == 0 && f.isPerson(st.UID) {
+			return true
 		}
-		if labelPattern.MatchString(name) {
-			return name
-		}
-		break
 	}
-	return kind + "-app"
+	return false
 }
 
 // webRoots reads the document roots the web servers name. Only the value of
@@ -801,4 +1024,189 @@ func Configured(cfg *config.Config) []string {
 		dirs = append(dirs, app.Path)
 	}
 	return dirs
+}
+
+// searchView is a sequential adapter for the pre-existing finder. Root
+// validates each access, including every name after link resolution. The
+// discovery allowlists outside this adapter still restrict the file names.
+type searchView struct {
+	root              *fsaccess.Root
+	resolved, opening string
+	truncated         bool
+	budget            *readers.Budget
+	failure           error
+}
+
+func newSearchView(b *readers.Budget) (*searchView, error) {
+	v := &searchView{budget: b}
+	root, err := fsaccess.NewHost(fsaccess.Policy{Allow: func(p string) bool { v.resolved = p; return v.opening == "" || p == v.opening }})
+	if err != nil {
+		return nil, err
+	}
+	v.root = root
+	return v, nil
+}
+func (v *searchView) charge() error {
+	if v.failure != nil {
+		return v.failure
+	}
+	if !v.budget.Active() {
+		v.failure = errBudget
+		return errBudget
+	}
+	return nil
+}
+func (v *searchView) record(err error) error {
+	if errors.Is(err, fsaccess.ErrMountChanged) || errors.Is(err, fsaccess.ErrMountSkipped) || errors.Is(err, fsaccess.ErrChanged) || errors.Is(err, fsaccess.ErrDescriptors) || errors.Is(err, fsaccess.ErrUnreadable) || errors.Is(err, fs.ErrPermission) {
+		v.failure = err
+	}
+	return err
+}
+func (v *searchView) Stat(p string) (fsaccess.Info, error) {
+	if err := v.charge(); err != nil {
+		return fsaccess.Info{}, err
+	}
+	st, err := v.root.DiscoveryMetadata(p)
+	if err == nil && v.resolved != p {
+		return fsaccess.Info{Mode: fs.ModeSymlink}, nil
+	}
+	return st, v.record(err)
+}
+func (v *searchView) Readlink(p string) (string, error) {
+	st, err := v.Stat(p)
+	if err != nil || st.Mode&fs.ModeSymlink == 0 {
+		return "", fsaccess.ErrDenied
+	}
+	return v.resolved, nil
+}
+func (v *searchView) ReadDir(p string) ([]string, error) {
+	if err := v.charge(); err != nil {
+		return nil, err
+	}
+	v.opening = p
+	names, err := v.root.ReadDir(p)
+	v.opening = ""
+	var cut *fsaccess.Truncated
+	if errors.As(err, &cut) {
+		v.truncated = true
+		err = nil
+	}
+	if v.resolved != p && err == nil {
+		return nil, fsaccess.ErrDenied
+	}
+	return names, v.record(err)
+}
+
+type metered struct {
+	fsaccess.File
+	v *searchView
+}
+
+func (m metered) Read(p []byte) (int, error) {
+	if err := m.v.charge(); err != nil {
+		return 0, err
+	}
+	size := m.v.budget.DiscoveryClaim(len(p))
+	if size == 0 && len(p) > 0 {
+		m.v.failure = errBudget
+		return 0, errBudget
+	}
+	n, err := m.File.Read(p[:size])
+	m.v.budget.DiscoveryRefund(size - n)
+	return n, m.v.record(err)
+}
+func (m metered) Close() error {
+	err := m.File.Close()
+	if err != nil {
+		m.v.failure = err
+	}
+	return err
+}
+func (v *searchView) Open(p string) (io.ReadCloser, error) {
+	if err := v.charge(); err != nil {
+		return nil, err
+	}
+	if !v.budget.DiscoveryOpen() {
+		v.failure = errBudget
+		return nil, errBudget
+	}
+	v.opening = p
+	file, err := v.root.Open(p)
+	v.opening = ""
+	if err != nil {
+		return nil, v.record(err)
+	}
+	if v.resolved != p {
+		file.Close()
+		return nil, fsaccess.ErrDenied
+	}
+	return metered{file.(fsaccess.File), v}, nil
+}
+
+type searchDir struct {
+	v  *searchView
+	p  string
+	id fsaccess.Info
+}
+
+func (v *searchView) OpenDirNoFollow(root, rel string) (fsaccess.Dir, error) {
+	if root != "/" {
+		return nil, fsaccess.ErrDenied
+	}
+	p := filepath.Join(root, rel)
+	st, err := v.Stat(p)
+	if err != nil {
+		return nil, err
+	}
+	if !st.IsDir {
+		return nil, fsaccess.ErrDenied
+	}
+	return searchDir{v, p, st}, nil
+}
+func (d searchDir) Path() string { return d.p }
+func (d searchDir) Info() (fsaccess.Info, error) {
+	st, err := d.v.Stat(d.p)
+	if err != nil {
+		return st, err
+	}
+	if st.Ino != d.id.Ino || st.Dev != d.id.Dev || !st.IsDir {
+		return st, d.v.record(fsaccess.ErrChanged)
+	}
+	return st, nil
+}
+func (d searchDir) Close() error { _, err := d.Info(); return err }
+func (d searchDir) StatAt(n string) (fsaccess.Info, error) {
+	if filepath.Base(n) != n || n == ".." || n == "." {
+		return fsaccess.Info{}, fsaccess.ErrDenied
+	}
+	if _, err := d.Info(); err != nil {
+		return fsaccess.Info{}, err
+	}
+	return d.v.Stat(filepath.Join(d.p, n))
+}
+func (d searchDir) OpenAt(n string) (io.ReadCloser, fsaccess.Info, error) {
+	st, err := d.StatAt(n)
+	if err != nil {
+		return nil, st, err
+	}
+	if !st.Mode.IsRegular() {
+		return nil, st, fsaccess.ErrNotRegular
+	}
+	file, err := d.v.Open(filepath.Join(d.p, n))
+	if err != nil {
+		return nil, st, err
+	}
+	got := file.(metered).Info()
+	if got.Dev != st.Dev || got.Ino != st.Ino || d.Close() != nil {
+		file.Close()
+		return nil, st, d.v.record(fsaccess.ErrChanged)
+	}
+	return file, got, nil
+}
+func (d searchDir) Names(maximum int) ([]string, int, error) {
+	if _, err := d.Info(); err != nil {
+		return nil, 0, err
+	}
+	names, err := d.v.ReadDir(d.p)
+	return names[:min(maximum, len(names))], max(0, len(names)-maximum), err
 }

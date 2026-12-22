@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -12,13 +13,29 @@ import (
 // below an application is opened.
 var LockfileNames = []string{"composer.lock", "package-lock.json", "pnpm-lock.yaml"}
 
+// AdditionalLockfileNames are for the new readers only. The existing finder
+// and its copy/load format only understand the three legacy kinds above.
+var AdditionalLockfileNames = []string{
+	"yarn.lock", "bun.lock", "bun.lockb",
+	"poetry.lock", "uv.lock", "Pipfile.lock", "requirements.txt",
+}
+
+// IsLockfileName also covers named requirements files. The two fixed installed
+// manifests are relative paths, never permission to read an arbitrary installed.json.
+func IsLockfileName(name string) bool {
+	return isLockfileName(name) || slices.Contains(AdditionalLockfileNames, name) ||
+		(strings.HasPrefix(name, "requirements") && strings.HasSuffix(name, ".txt") && !strings.Contains(name, "/")) ||
+		name == "node_modules/.package-lock.json" || name == "vendor/composer/installed.json"
+}
+
 // Discovery is what the command discover reads through. It may list
 // directories below a few roots (the usual places of applications), look at
 // any path without opening it, and open only:
 //   - files with the name of a lockfile,
 //   - the files of a few fixed directories whose names a filter accepts (the
 //     configuration of web servers and of systemd units),
-//   - single fixed files (the package database).
+//   - single fixed files (the status file of the package database), and the entries of
+//     its journal (named with digits).
 //
 // Names that are never opened stay refused. Every opened and listed path is
 // recorded, as by the guard of the other commands.
@@ -67,12 +84,7 @@ func (d *Discovery) AllowFile(path string) {
 }
 
 func isLockfileName(name string) bool {
-	for _, candidate := range LockfileNames {
-		if name == candidate {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(LockfileNames, name)
 }
 
 func (d *Discovery) inTree(path string) bool {

@@ -1,0 +1,5 @@
+read
+bun library pkg:npm/sample
+composer library pkg:composer/vendor/sample@1.2.3
+npm library pkg:npm/sample@1.2.3
+yarn library pkg:npm/%40scope/sample@1.2.3

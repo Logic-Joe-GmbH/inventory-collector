@@ -1,0 +1,67 @@
+{
+  "about": [
+    "Class of the header Update URI. A value without a colon that does not begin with /, # or ? is read with http:// in front; then the host decides: wordpress.org or w.org exactly, else other. Empty: no class."
+  ],
+  "cases": [
+    {
+      "value": "",
+      "class": null
+    },
+    {
+      "value": "   ",
+      "class": null
+    },
+    {
+      "value": "false",
+      "class": "other"
+    },
+    {
+      "value": "wordpress.org/plugins/akismet/",
+      "class": "wordpress.org"
+    },
+    {
+      "value": "w.org/plugin/akismet",
+      "class": "wordpress.org"
+    },
+    {
+      "value": "//wordpress.org/plugins/akismet/",
+      "class": "wordpress.org"
+    },
+    {
+      "value": "https://wordpress.org/plugins/akismet/",
+      "class": "wordpress.org"
+    },
+    {
+      "value": "http://w.org/plugin/akismet",
+      "class": "wordpress.org"
+    },
+    {
+      "value": "https://wordpress.org:443/plugins/akismet/",
+      "class": "wordpress.org"
+    },
+    {
+      "value": "https://updates.example.com/forms/",
+      "class": "other"
+    },
+    {
+      "value": "https://user@updates.example.com:8443/x",
+      "class": "other"
+    },
+    {
+      "value": "downloads.wordpress.org/plugin/x.zip",
+      "class": "other"
+    },
+    {
+      "value": "my-plugin",
+      "class": "other"
+    },
+    {
+      "value": "wordpress.org.example.com/x",
+      "class": "other"
+    },
+    {
+      "value": "WordPress.org/plugins/x",
+      "class": "other"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "Replace": {
+    "internal/fsaccess/apt_measure_linux.go": "testdata/apt-reader/root.go.txt",
+    "internal/readers/apt/measure_linux_test.go": "testdata/apt-reader/measure.go.txt"
+  }
+}

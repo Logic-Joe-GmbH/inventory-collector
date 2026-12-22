@@ -16,8 +16,7 @@
 // check also checks the signature with ssh-keygen against the published keys
 // (release-keys/allowed_signers) and puts it beside the build as SHA256SUMS.sig, together
 // with the published lines as allowed_signers: the service delivers both with the other
-// files. As long as no key is published, a release without a signature passes; once a key
-// is published, a release must carry a valid signature of it.
+// files. Every build offered for installation requires a valid signature.
 package main
 
 import (
@@ -55,18 +54,6 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-// installationFiles are delivered with the binaries and listed in SHA256SUMS
-// after them, in this order (scripts/build-in-image.sh copies them into dist).
-var installationFiles = []string{
-	"install.sh",
-	"uninstall.sh",
-	"inventory-collector.service",
-	"inventory-collector.timer",
-	"inventory-collector-discover.service",
-	"sysusers.d-inventory-collector.conf",
-	"NOTICE",
-}
-
 // record is the content of release.json.
 type record struct {
 	Version    string `json:"version"`
@@ -99,6 +86,8 @@ var keyLine = regexp.MustCompile(`^collector-release namespaces="secmon-collecto
 func main() {
 	var err error
 	switch {
+	case len(os.Args) == 4 && os.Args[1] == "stage":
+		err = stage(os.Args[2], os.Args[3])
 	case len(os.Args) == 4 && os.Args[1] == "record":
 		err = writeRecord(os.Args[2], os.Args[3])
 	case len(os.Args) == 4 && os.Args[1] == "check":
@@ -122,6 +111,13 @@ func readRecord() (record, error) {
 	if err := json.Unmarshal(data, &recorded); err != nil {
 		return recorded, fmt.Errorf("%s: %w", recordFile, err)
 	}
+	// Accept only the fields written by the release tools. In particular,
+	// a candidate flag is never covered by the signature of the list.
+	var compact bytes.Buffer
+	canonical, err := json.Marshal(recorded)
+	if err != nil || json.Compact(&compact, data) != nil || !bytes.Equal(canonical, compact.Bytes()) {
+		return record{}, errors.New("invalid release record")
+	}
 	return recorded, nil
 }
 
@@ -131,6 +127,9 @@ func readRecord() (record, error) {
 func writeRecord(version, dir string) error {
 	sums, err := os.ReadFile(filepath.Join(dir, "SHA256SUMS"))
 	if err != nil {
+		return err
+	}
+	if err := verifyDelivery(version, dir, sums); err != nil {
 		return err
 	}
 	next := record{Version: version, SHA256SUMS: string(sums)}
@@ -174,9 +173,18 @@ func publishedKeys(path string) ([]string, error) {
 }
 
 func checkRecord(version, dir string) error {
+	// What an earlier check put beside the build must not outlive the record it came from.
+	for _, name := range []string{signatureFile, signersFile} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	sumsPath := filepath.Join(dir, "SHA256SUMS")
 	sums, err := os.ReadFile(sumsPath)
 	if err != nil {
+		return err
+	}
+	if err := verifyDelivery(version, dir, sums); err != nil {
 		return err
 	}
 	recorded, err := readRecord()
@@ -193,18 +201,8 @@ func checkRecord(version, dir string) error {
 	if err != nil {
 		return err
 	}
-	// What an earlier check put beside the build must not outlive the record it came from.
-	for _, name := range []string{signatureFile, signersFile} {
-		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
 	if recorded.Signature == "" {
-		if len(keys) > 0 {
-			return fmt.Errorf("%s is not signed, but %s publishes a release key: who holds it signs the release with scripts/sign-release.sh", recordFile, keysFile)
-		}
-		fmt.Printf("Not signed: %s publishes no release key yet. The platform shows the command without a signature and says so.\n", keysFile)
-		return nil
+		return fmt.Errorf("%s is not signed: who holds the release key signs it with scripts/sign-release.sh", recordFile)
 	}
 	if len(keys) == 0 {
 		return fmt.Errorf("%s carries a signature, but %s publishes no release key", recordFile, keysFile)
@@ -244,17 +242,14 @@ func verify(sumsPath, signaturePath, keysPath string) (string, error) {
 }
 
 func build(version, dir string) {
-	binaries, err := filepath.Glob(filepath.Join(dir, "inventory-collector-linux-*"))
-	if err != nil || len(binaries) == 0 {
-		fail(fmt.Errorf("no binaries in %s", dir))
-	}
-	sort.Strings(binaries)
+	l := delivery(version)
 
 	modules := map[string]component{}
 	var artifacts []component
 	var sums strings.Builder
 	goVersion, mainModule := "", ""
-	for _, path := range binaries {
+	for _, binary := range l.binaries() {
+		path := filepath.Join(dir, binary)
 		data, err := os.ReadFile(path)
 		if err != nil {
 			fail(err)
@@ -315,19 +310,22 @@ func build(version, dir string) {
 	if err != nil {
 		fail(err)
 	}
-	bomName := "inventory-collector.cdx.json"
+	bomName := l.BOM
 	if err := os.WriteFile(filepath.Join(dir, bomName), append(encoded, '\n'), 0o644); err != nil {
 		fail(err)
 	}
 	digest := sha256.Sum256(append(encoded, '\n'))
 	fmt.Fprintf(&sums, "%s  %s\n", hex.EncodeToString(digest[:]), bomName)
-	for _, name := range installationFiles {
+	for _, name := range l.Files {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			fail(err)
 		}
 		digest := sha256.Sum256(data)
 		fmt.Fprintf(&sums, "%s  %s\n", hex.EncodeToString(digest[:]), name)
+	}
+	if err := verifyDelivery(version, dir, []byte(sums.String())); err != nil {
+		fail(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(sums.String()), 0o644); err != nil {
 		fail(err)

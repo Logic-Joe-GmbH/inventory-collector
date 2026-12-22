@@ -153,12 +153,12 @@ func readFound(t *testing.T, dir string) foundList {
 func TestDiscoverFindsApplicationsAtTheUsualPlacesAndNothingElse(t *testing.T) {
 	host := buildDiscoveryHost(t)
 	run := newInvocation(host.Host, nil, "discover")
-	if code := Run(run.env); code != exitOK {
+	if code := activate(run.env); code != exitOK {
 		t.Fatalf("discover failed with %d: %s", code, run.stderr)
 	}
 	summary := summaryOf(run.stdout.String())
 	// What the web server and the unit name comes first, then the usual places.
-	if summary["applications"] != "4" || summary["labels"] != "portal,worker,shop,blog" {
+	if summary["applications"] != "4" || !strings.HasPrefix(summary["labels"], "portal,app-") || !strings.HasSuffix(summary["labels"], ",shop,blog") {
 		t.Fatalf("summary: %v", summary)
 	}
 	if summary["kinds"] != "composer:1,npm:2,pnpm:1" || summary["containers"] != "collected" || summary["limited"] != "false" {
@@ -179,7 +179,10 @@ func TestDiscoverFindsApplicationsAtTheUsualPlacesAndNothingElse(t *testing.T) {
 		filepath.Join(root, "home/deploy/worker/package-lock.json"),
 		filepath.Join(root, "srv/blog/package-lock.json"),
 		filepath.Join(root, "var/lib/dpkg/status"),
-		// Read at its real path: the link "current" is resolved first.
+		filepath.Join(root, "var/lib/dpkg/updates/0000"),
+		// Read at its real path: the link "current" is resolved first. Twice: once for the
+		// names and types of its packages (a core of WordPress or Shopware), once for the copy.
+		filepath.Join(root, "var/www/shop/releases/20261210/composer.lock"),
 		filepath.Join(root, "var/www/shop/releases/20261210/composer.lock"),
 	}
 	opened := append([]string(nil), run.files.open...)
@@ -196,7 +199,7 @@ func TestDiscoverFindsApplicationsAtTheUsualPlacesAndNothingElse(t *testing.T) {
 
 	// What it wrote: the list and copies of the lockfiles, readable by the group of the service only.
 	found := readFound(t, host.dir)
-	if found.Version != 2 || len(found.Applications) != 4 {
+	if found.Version != 4 || len(found.Applications) != 4 {
 		t.Fatalf("list: %+v", found)
 	}
 	for _, app := range found.Applications {
@@ -206,12 +209,12 @@ func TestDiscoverFindsApplicationsAtTheUsualPlacesAndNothingElse(t *testing.T) {
 		for _, kind := range app.Kind {
 			name := map[string]string{"composer": "composer.lock", "npm": "package-lock.json", "pnpm": "pnpm-lock.yaml"}[kind]
 			info, err := os.Stat(filepath.Join(host.dir, "current", app.Key, name))
-			if err != nil || info.Mode().Perm() != 0o640 {
+			if !os.IsNotExist(err) {
 				t.Errorf("copy of %s of %s: %v %v", kind, app.Label, err, info)
 			}
 		}
 	}
-	for _, name := range []string{"applications.json", "summary.txt"} {
+	for _, name := range []string{"applications.json", "inventory.json", "observations.json", "summary.txt"} {
 		data, err := os.ReadFile(filepath.Join(host.dir, "current", name))
 		if err != nil {
 			t.Fatal(err)
@@ -226,7 +229,7 @@ func TestDiscoverFindsApplicationsAtTheUsualPlacesAndNothingElse(t *testing.T) {
 
 	// A second discovery gives the same keys.
 	again := newInvocation(host.Host, nil, "discover")
-	if code := Run(again.env); code != exitOK {
+	if code := activate(again.env); code != exitOK {
 		t.Fatalf("second discover failed: %s", again.stderr)
 	}
 	second := readFound(t, host.dir)
@@ -241,7 +244,7 @@ func TestDiscoverFindsApplicationsAtTheUsualPlacesAndNothingElse(t *testing.T) {
 // it, and the platform assigns it. An application that is gone is not reported.
 func TestFoundApplicationsAreReportedWithoutSystem(t *testing.T) {
 	host := buildDiscoveryHost(t)
-	if code := Run(newInvocation(host.Host, nil, "discover").env); code != exitOK {
+	if code := activate(newInvocation(host.Host, nil, "discover").env); code != exitOK {
 		t.Fatal("discover failed")
 	}
 	run := newInvocation(host.Host, nil, "print")
@@ -310,7 +313,7 @@ func TestFoundApplicationsAreReportedWithoutSystem(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(host.Root, "srv/blog")); err != nil {
 		t.Fatal(err)
 	}
-	if code := Run(newInvocation(host.Host, nil, "discover").env); code != exitOK {
+	if code := activate(newInvocation(host.Host, nil, "discover").env); code != exitOK {
 		t.Fatal("discover failed")
 	}
 	again := newInvocation(host.Host, nil, "print")
@@ -342,7 +345,7 @@ func TestBaitRunWithDiscoverySendsNoMarkerAndNoPath(t *testing.T) {
 	 {"name":"acme/released","version":"1.2.3","dist":{"type":"zip","url":"https://user:`+marker("dist-password")+`@repo.example.test/released.zip"}}]}`)
 	writeFile(t, filepath.Join(host.Root, "var/www/intranet/package.json"), `{"scripts":{"deploy":"curl -H 'Authorization: `+marker("script-token")+`' https://deploy.example.test"}}`)
 	host.BaitPaths = append(host.BaitPaths, filepath.Join(host.Root, "var/www/intranet/package.json"))
-	if code := Run(newInvocation(host.Host, nil, "discover").env); code != exitOK {
+	if code := activate(newInvocation(host.Host, nil, "discover").env); code != exitOK {
 		t.Fatal("discover failed")
 	}
 	if !strings.Contains(readFoundLabels(t, host.dir), "intranet") {
@@ -384,7 +387,7 @@ func TestDiscoveryCopiesNoHardLinkAndRefusesAForeignList(t *testing.T) {
 		t.Skip("hard links are not possible here")
 	}
 	run := newInvocation(host.Host, nil, "discover")
-	if code := Run(run.env); code != exitOK {
+	if code := activate(run.env); code != exitOK {
 		t.Fatalf("discover failed: %s", run.stderr)
 	}
 	for _, app := range readFound(t, host.dir).Applications {
@@ -454,7 +457,7 @@ func TestDiscoveryAndContainersAreTargets(t *testing.T) {
 	host := buildDiscoveryHost(t)
 	delete(host.Config, "container_list")
 	host.WriteConfig(t)
-	if code := Run(newInvocation(host.Host, nil, "discover").env); code != exitOK {
+	if code := activate(newInvocation(host.Host, nil, "discover").env); code != exitOK {
 		t.Fatal("discover failed")
 	}
 	envelope, _ := printEnvelope(t, host)
@@ -463,43 +466,29 @@ func TestDiscoveryAndContainersAreTargets(t *testing.T) {
 	}
 	// The discovery has not run for days: the list it left is stale.
 	list := filepath.Join(host.dir, "current", "applications.json")
-	old := fixedNow.Add(-100 * time.Hour)
-	if err := os.Chtimes(list, old, old); err != nil {
-		t.Fatal(err)
+	oldRun := newInvocation(host.Host, nil, "print")
+	oldRun.env.Now = func() time.Time { return fixedNow.Add(16 * time.Minute) }
+	if Run(oldRun.env) != exitOK || json.Unmarshal(oldRun.stdout.Bytes(), &envelope) != nil {
+		t.Fatal("old discovery probe")
 	}
-	envelope, _ = printEnvelope(t, host)
 	if envelope.status("discovery") != "stale" {
 		t.Fatalf("targets: %+v", envelope.Targets)
 	}
-	// A lockfile that the discovery could not copy (its list counts it, as Write
-	// writes it): the discovery is partial, not read.
-	data, err := os.ReadFile(list)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var written map[string]any
-	if err := json.Unmarshal(data, &written); err != nil {
-		t.Fatal(err)
-	}
-	written["copy_failed"] = 1
-	data, _ = json.Marshal(written)
-	if err := os.WriteFile(list, data, 0o640); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(list, fixedNow, fixedNow); err != nil {
+	// Changing metadata without the closed format must reject everything.
+	if err := os.WriteFile(list, []byte(`{"version":4,"unknown":true}`), 0640); err != nil {
 		t.Fatal(err)
 	}
 	envelope, _ = printEnvelope(t, host)
-	if envelope.status("discovery") != "partial" {
-		t.Fatalf("a failed copy must not end silently: %+v", envelope.Targets)
+	if envelope.status("discovery") != "invalid" {
+		t.Fatal("unknown metadata")
 	}
 }
 
-// A body over the bound sends the found applications without their
-// dependencies first; the operating system and the packages still go out.
-func TestTooLargeSendsFoundApplicationsWithoutDependencies(t *testing.T) {
+// A body over the bound loses transitive dependencies first. The operating
+// system, packages, direct dependencies and application roots still go out.
+func TestTooLargeTrimsTransitiveDependencies(t *testing.T) {
 	host := buildDiscoveryHost(t)
-	if code := Run(newInvocation(host.Host, nil, "discover").env); code != exitOK {
+	if code := activate(newInvocation(host.Host, nil, "discover").env); code != exitOK {
 		t.Fatal("discover failed")
 	}
 	full, run := printEnvelope(t, host)
@@ -518,29 +507,27 @@ func TestTooLargeSendsFoundApplicationsWithoutDependencies(t *testing.T) {
 	host.Config["max_body_bytes"] = size - 1
 	host.WriteConfig(t)
 	small, run := printEnvelope(t, host)
-	if !strings.Contains(run.stderr.String(), "without their dependencies") {
+	if run.stdout.Len()-1 > size-1 || !strings.Contains(run.stderr.String(), "truncated") {
 		t.Errorf("stderr: %s", run.stderr)
 	}
 	if small.status("discovery") != "truncated" || small.status("packages") != "read" || small.status("os-release") != "read" {
 		t.Errorf("targets: %+v", small.Targets)
 	}
-	found := 0
+	found, retained, affected := 0, 0, 0
 	for _, component := range small.BOM.Components {
 		for _, property := range component.Properties {
 			if property.Name == "secmon:application-key" {
 				found++
-				if len(component.Components) != 0 {
-					t.Errorf("%s went out with its dependencies", component.BOMRef)
-				}
+				retained += len(component.Components)
 				for _, target := range small.Targets {
-					if strings.HasPrefix(target.ID, "lockfile:"+property.Value+":") && target.Status != "truncated" {
-						t.Errorf("target %s: %s", target.ID, target.Status)
+					if strings.HasPrefix(target.ID, "lockfile:"+property.Value+":") && target.Status == "truncated" {
+						affected++
 					}
 				}
 			}
 		}
 	}
-	if found != 4 {
+	if found != 4 || retained >= withDependencies || affected == 0 {
 		t.Errorf("found applications in the body: %d", found)
 	}
 }

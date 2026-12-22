@@ -1,0 +1,19 @@
+{
+  "Id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "RepoTags": ["demo:1"],
+  "RepoDigests": [],
+  "Created": "2026-12-16T08:00:00Z",
+  "Config": {
+    "Hostname": "",
+    "User": "",
+    "Env": ["BAIT_ENV=hidden"],
+    "Cmd": ["/busybox", "sleep", "900"],
+    "WorkingDir": "",
+    "Entrypoint": null,
+    "Labels": null
+  },
+  "Architecture": "arm64",
+  "Os": "linux",
+  "Size": 1000,
+  "RootFS": {"Type": "layers", "Layers": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]}
+}

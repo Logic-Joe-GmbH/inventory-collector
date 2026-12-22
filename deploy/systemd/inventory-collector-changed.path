@@ -1,0 +1,16 @@
+# Changes during a run and pending starts lost on reboot are covered by the daily run.
+[Unit]
+Description=Watch installed package databases for inventory changes
+
+[Path]
+PathChanged=/var/lib/dpkg/status
+PathChanged=/lib/apk/db/installed
+# Even a read-only rpm query can close the SQLite WAL for writing.
+PathChanged=/var/lib/rpm/rpmdb.sqlite
+PathChanged=/var/lib/rpm/Packages
+PathChanged=/usr/lib/sysimage/rpm/rpmdb.sqlite
+PathChanged=/usr/lib/sysimage/rpm/Packages
+Unit=inventory-collector-changed.timer
+
+[Install]
+WantedBy=multi-user.target

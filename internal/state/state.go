@@ -1,11 +1,9 @@
-// Package state keeps the only two things the collector remembers between
-// runs: the last counter and the checksum of the last accepted inventory.
+// Package state stores request reservations separately from inventory receipts.
 package state
 
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,22 +20,42 @@ type State struct {
 	// well (since 0.2.0). A state of 0.1.0 has neither: the first run after the
 	// update then sends a full inventory with the state of the host.
 	HostStateSHA256 string `json:"host_state_sha256,omitempty"`
+	LivepatchSHA256 string `json:"livepatch_sha256,omitempty"`
 	BootedAt        string `json:"booted_at,omitempty"`
+	// Only an accepted full inventory establishes the selection receipt.
+	SelectionSHA256 string `json:"selection_sha256,omitempty"`
+	// Reserve the measurement with its first counter. ForceFull also covers
+	// a crash after a possible 412 but before recording the response.
+	ObservationGeneration string    `json:"observation_generation,omitempty"`
+	ObservedAt            time.Time `json:"observed_at,omitzero"`
+	ForceFull             bool      `json:"force_full,omitempty"`
 }
 
 var checksumPattern = regexp.MustCompile(`^([0-9a-f]{64})?$`)
 
-// Load reads the state. A missing or damaged file is not an error: the
-// collector then sends a full inventory with a counter derived from the clock.
+// Load returns false for missing and damaged files. The sender checks
+// absence separately before allowing a fresh sequence.
 func Load(files fsaccess.FS, path string) (State, bool) {
 	data, err := fsaccess.ReadLimited(files, path, 4096)
 	if err != nil {
 		return State{}, false
 	}
 	var loaded State
-	if json.Unmarshal(data, &loaded) != nil || loaded.Sequence < 1 || !checksumPattern.MatchString(loaded.ContentSHA256) ||
+	// A damaged optional comparison value must not rewind the sequence.
+	wire := struct {
+		*State
+		Patch     json.RawMessage `json:"livepatch_sha256"`
+		Selection json.RawMessage `json:"selection_sha256"`
+	}{State: &loaded}
+	if json.Unmarshal(data, &wire) != nil || loaded.Sequence < 1 || !checksumPattern.MatchString(loaded.ContentSHA256) ||
 		!checksumPattern.MatchString(loaded.HostStateSHA256) {
 		return State{}, false
+	}
+	if json.Unmarshal(wire.Patch, &loaded.LivepatchSHA256) != nil || !checksumPattern.MatchString(loaded.LivepatchSHA256) {
+		loaded.LivepatchSHA256 = ""
+	}
+	if json.Unmarshal(wire.Selection, &loaded.SelectionSHA256) != nil || !checksumPattern.MatchString(loaded.SelectionSHA256) {
+		loaded.SelectionSHA256 = ""
 	}
 	if _, err := time.Parse(time.RFC3339, loaded.BootedAt); err != nil {
 		loaded.BootedAt = ""
@@ -46,9 +64,8 @@ func Load(files fsaccess.FS, path string) (State, bool) {
 }
 
 // Next returns the counter of the next request. It is never reused: every
-// request, also a repeated one, gets its own. Without state the counter starts
-// at the current time in seconds, which is above everything an earlier state
-// on this host has reached, so the platform does not reject it as old.
+// request, also a repeated one, gets its own. Only a missing file permits
+// starting at the clock. It cannot prove the last reservation after damage.
 func Next(current State, found bool, now time.Time) int64 {
 	if !found {
 		return now.Unix()
@@ -56,19 +73,34 @@ func Next(current State, found bool, now time.Time) int64 {
 	return current.Sequence + 1
 }
 
+// Reserve advances the shared counter before any network operation. Do not
+// wrap around or send an integer that cannot be represented by the receiver.
+func (s *State) Reserve(path string, now time.Time) error {
+	next := Next(*s, s.Sequence != 0, now)
+	if next <= s.Sequence || next > 1<<53-1 {
+		return errors.New("state_file: counter exhausted")
+	}
+	s.Sequence = next
+	return Save(path, *s)
+}
+
 // Save replaces the state file atomically.
 func Save(path string, value State) error {
+	return save(path, value, (*os.File).Sync)
+}
+
+func save(path string, value State, syncFile func(*os.File) error) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
 	temporary, err := os.CreateTemp(filepath.Dir(path), ".state-*")
 	if err != nil {
-		return fmt.Errorf("state_file: %w", err)
+		return errors.New("state_file: cannot update or lock state")
 	}
 	defer os.Remove(temporary.Name())
 	if _, err = temporary.Write(append(data, '\n')); err == nil {
-		err = temporary.Sync()
+		err = syncFile(temporary)
 	}
 	if closeErr := temporary.Close(); err == nil {
 		err = closeErr
@@ -77,33 +109,33 @@ func Save(path string, value State) error {
 		err = os.Rename(temporary.Name(), path)
 	}
 	if err == nil {
-		// The new name is only durable once the directory is: without this an old
-		// state, with an old checksum, could come back after a power failure.
-		err = syncDir(filepath.Dir(path))
+		// Even EINVAL means the rename is not known to be durable. Neither
+		// a reservation nor a receipt may succeed on that filesystem.
+		err = syncDir(filepath.Dir(path), syncFile)
 	}
 	if err != nil {
-		return fmt.Errorf("state_file: %w", err)
+		return errors.New("state_file: cannot update or lock state")
 	}
 	return nil
 }
 
-func syncDir(path string) error {
+func syncDir(path string, syncFile func(*os.File) error) error {
 	dir, err := os.Open(path)
 	if err != nil {
 		return err
 	}
-	defer dir.Close()
-	if err := dir.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) {
-		return err
+	err = syncFile(dir)
+	if closeErr := dir.Close(); err == nil {
+		err = closeErr
 	}
-	return nil
+	return err
 }
 
 // Lock makes sure only one run works with the state at a time.
 func Lock(path string) (unlock func(), err error) {
 	file, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		return nil, fmt.Errorf("state_file: %w", err)
+		return nil, errors.New("state_file: cannot update or lock state")
 	}
 	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		file.Close()

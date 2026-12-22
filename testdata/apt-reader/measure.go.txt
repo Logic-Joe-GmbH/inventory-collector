@@ -1,0 +1,66 @@
+package apt
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/logic-joe-gmbh/inventory-collector/internal/fsaccess"
+	"github.com/logic-joe-gmbh/inventory-collector/internal/readers/contract"
+)
+
+type measured struct {
+	contract.View
+	root *fsaccess.Root
+	dir  string
+}
+
+type logical struct {
+	fsaccess.File
+	name string
+}
+
+func (f logical) Resolved() string { return f.name }
+
+func (v measured) Stat(p string) (fsaccess.Info, error) { return v.root.Stat(v.dir + p) }
+func (v measured) ReadDir(p string) ([]string, error) { return v.root.ReadDir(v.dir + p) }
+func (v measured) WithFile(p string, l contract.Limits, read func(contract.File) error) error {
+	_, err := fsaccess.WithFile(v.root, v.dir+p, func(f fsaccess.File) (bool, error) {
+		return true, read(logical{f, p})
+	})
+	return err
+}
+
+func TestOwnershipScale(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(dir+infoDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	var db strings.Builder
+	for i := 0; i < 3000; i++ {
+		name := fmt.Sprintf("agent%d", i)
+		db.WriteString(strings.Replace(installed, "example-agent", name, 1) + "\n")
+		if err := os.WriteFile(dir+infoDir+"/"+name+".list", []byte("/.\n/usr/bin/"+name+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(dir+statusFile, []byte(db.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	root, err := fsaccess.MeasureRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := input(t, nil, false)
+	in.Files = measured{root: root, dir: dir}
+	found, err := owned(in, []string{"/usr/bin/agent2999", "/usr/bin/other"})
+	closeErr := root.Close()
+	elapsed := time.Since(start)
+	t.Logf("3000 lists, 2000 mounts: %v, stats %+v", elapsed, root.Stats())
+	if err != nil || closeErr != nil || len(found) != 1 || elapsed > 120*time.Second {
+		t.Fatalf("found=%d err=%v close=%v", len(found), err, closeErr)
+	}
+}

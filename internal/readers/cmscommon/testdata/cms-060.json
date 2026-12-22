@@ -1,0 +1,506 @@
+{
+  "typo3": [
+    {
+      "type": "application",
+      "bom-ref": "app:site/cms/typo3",
+      "name": "typo3",
+      "version": "5.2.1",
+      "properties": [
+        {
+          "name": "secmon:cms",
+          "value": "typo3"
+        },
+        {
+          "name": "secmon:cms-role",
+          "value": "core"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "app:site/cms/typo3/plugins/paper",
+          "name": "paper",
+          "version": "1.2.3",
+          "properties": [
+            {
+              "name": "secmon:cms",
+              "value": "typo3"
+            },
+            {
+              "name": "secmon:extension-kind",
+              "value": "plugin"
+            },
+            {
+              "name": "secmon:extension-key",
+              "value": "paper"
+            },
+            {
+              "name": "secmon:extension-place",
+              "value": "plugins"
+            },
+            {
+              "name": "secmon:extension-header",
+              "value": "true"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "app:site/cms/typo3/plugins/sky",
+          "name": "sky",
+          "version": "1.2.3",
+          "properties": [
+            {
+              "name": "secmon:cms",
+              "value": "typo3"
+            },
+            {
+              "name": "secmon:extension-kind",
+              "value": "plugin"
+            },
+            {
+              "name": "secmon:extension-key",
+              "value": "sky"
+            },
+            {
+              "name": "secmon:extension-place",
+              "value": "plugins"
+            },
+            {
+              "name": "secmon:extension-header",
+              "value": "true"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "drupal": [
+    {
+      "type": "application",
+      "bom-ref": "app:site/cms/drupal",
+      "name": "drupal",
+      "version": "5.2.1",
+      "properties": [
+        {
+          "name": "secmon:cms",
+          "value": "drupal"
+        },
+        {
+          "name": "secmon:cms-role",
+          "value": "core"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "app:site/cms/drupal/plugins/paper",
+          "name": "paper",
+          "version": "8.x-1.23",
+          "properties": [
+            {
+              "name": "secmon:cms",
+              "value": "drupal"
+            },
+            {
+              "name": "secmon:extension-kind",
+              "value": "plugin"
+            },
+            {
+              "name": "secmon:extension-key",
+              "value": "paper"
+            },
+            {
+              "name": "secmon:extension-place",
+              "value": "plugins"
+            },
+            {
+              "name": "secmon:extension-header",
+              "value": "true"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "app:site/cms/drupal/themes/sky",
+          "name": "sky",
+          "version": "1.2.3",
+          "properties": [
+            {
+              "name": "secmon:cms",
+              "value": "drupal"
+            },
+            {
+              "name": "secmon:extension-kind",
+              "value": "theme"
+            },
+            {
+              "name": "secmon:extension-key",
+              "value": "sky"
+            },
+            {
+              "name": "secmon:extension-place",
+              "value": "themes"
+            },
+            {
+              "name": "secmon:extension-header",
+              "value": "true"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "magento": [
+    {
+      "type": "application",
+      "bom-ref": "app:site/cms/magento",
+      "name": "magento",
+      "version": "2.4.7-p3",
+      "properties": [
+        {
+          "name": "secmon:cms",
+          "value": "magento"
+        },
+        {
+          "name": "secmon:cms-role",
+          "value": "core"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "app:site/cms/magento/plugins/Demo_Paper",
+          "name": "Demo_Paper",
+          "version": "1.2.3",
+          "properties": [
+            {
+              "name": "secmon:cms",
+              "value": "magento"
+            },
+            {
+              "name": "secmon:extension-kind",
+              "value": "plugin"
+            },
+            {
+              "name": "secmon:extension-key",
+              "value": "Demo_Paper"
+            },
+            {
+              "name": "secmon:extension-place",
+              "value": "plugins"
+            },
+            {
+              "name": "secmon:extension-header",
+              "value": "true"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "app:site/cms/magento/plugins/Demo_Sky",
+          "name": "Demo_Sky",
+          "version": "1.2.3",
+          "properties": [
+            {
+              "name": "secmon:cms",
+              "value": "magento"
+            },
+            {
+              "name": "secmon:extension-kind",
+              "value": "plugin"
+            },
+            {
+              "name": "secmon:extension-key",
+              "value": "Demo_Sky"
+            },
+            {
+              "name": "secmon:extension-place",
+              "value": "plugins"
+            },
+            {
+              "name": "secmon:extension-header",
+              "value": "true"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "joomla": [
+    {
+      "type": "application",
+      "bom-ref": "app:site/cms/joomla",
+      "name": "joomla",
+      "version": "5.2.1",
+      "properties": [
+        {
+          "name": "secmon:cms",
+          "value": "joomla"
+        },
+        {
+          "name": "secmon:cms-role",
+          "value": "core"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "app:site/cms/joomla/plugins/pkg_paper",
+          "name": "pkg_paper",
+          "version": "1.2.3",
+          "properties": [
+            {
+              "name": "secmon:cms",
+              "value": "joomla"
+            },
+            {
+              "name": "secmon:extension-kind",
+              "value": "plugin"
+            },
+            {
+              "name": "secmon:extension-key",
+              "value": "pkg_paper"
+            },
+            {
+              "name": "secmon:extension-place",
+              "value": "plugins"
+            },
+            {
+              "name": "secmon:extension-header",
+              "value": "true"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "app:site/cms/joomla/plugins/pkg_sky",
+          "name": "pkg_sky",
+          "version": "1.2.3",
+          "properties": [
+            {
+              "name": "secmon:cms",
+              "value": "joomla"
+            },
+            {
+              "name": "secmon:extension-kind",
+              "value": "plugin"
+            },
+            {
+              "name": "secmon:extension-key",
+              "value": "pkg_sky"
+            },
+            {
+              "name": "secmon:extension-place",
+              "value": "plugins"
+            },
+            {
+              "name": "secmon:extension-header",
+              "value": "true"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "shopware5": [
+    {
+      "type": "application",
+      "bom-ref": "app:site/cms/shopware5",
+      "name": "shopware5",
+      "version": "5.2.1",
+      "properties": [
+        {
+          "name": "secmon:cms",
+          "value": "shopware5"
+        },
+        {
+          "name": "secmon:cms-role",
+          "value": "core"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "app:site/cms/shopware5/custom-plugins/Paper",
+          "name": "Paper",
+          "version": "1.2.3",
+          "properties": [
+            {
+              "name": "secmon:cms",
+              "value": "shopware5"
+            },
+            {
+              "name": "secmon:extension-kind",
+              "value": "plugin"
+            },
+            {
+              "name": "secmon:extension-key",
+              "value": "Paper"
+            },
+            {
+              "name": "secmon:extension-place",
+              "value": "custom-plugins"
+            },
+            {
+              "name": "secmon:extension-header",
+              "value": "true"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "app:site/cms/shopware5/custom-plugins/Sky",
+          "name": "Sky",
+          "version": "1.2.3",
+          "properties": [
+            {
+              "name": "secmon:cms",
+              "value": "shopware5"
+            },
+            {
+              "name": "secmon:extension-kind",
+              "value": "plugin"
+            },
+            {
+              "name": "secmon:extension-key",
+              "value": "Sky"
+            },
+            {
+              "name": "secmon:extension-place",
+              "value": "custom-plugins"
+            },
+            {
+              "name": "secmon:extension-header",
+              "value": "true"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "firstspirit": [
+    {
+      "type": "application",
+      "bom-ref": "app:site/cms/firstspirit",
+      "name": "firstspirit",
+      "version": "5.2.261119",
+      "properties": [
+        {
+          "name": "secmon:cms",
+          "value": "firstspirit"
+        },
+        {
+          "name": "secmon:cms-role",
+          "value": "core"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "app:site/cms/firstspirit/plugins/Formcentric",
+          "name": "Formcentric",
+          "version": "1.2.3",
+          "properties": [
+            {
+              "name": "secmon:cms",
+              "value": "firstspirit"
+            },
+            {
+              "name": "secmon:extension-kind",
+              "value": "plugin"
+            },
+            {
+              "name": "secmon:extension-key",
+              "value": "Formcentric"
+            },
+            {
+              "name": "secmon:extension-place",
+              "value": "plugins"
+            },
+            {
+              "name": "secmon:extension-header",
+              "value": "true"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "app:site/cms/firstspirit/plugins/BasicWorkflows",
+          "name": "BasicWorkflows",
+          "version": "1.2.3",
+          "properties": [
+            {
+              "name": "secmon:cms",
+              "value": "firstspirit"
+            },
+            {
+              "name": "secmon:extension-kind",
+              "value": "plugin"
+            },
+            {
+              "name": "secmon:extension-key",
+              "value": "BasicWorkflows"
+            },
+            {
+              "name": "secmon:extension-place",
+              "value": "plugins"
+            },
+            {
+              "name": "secmon:extension-header",
+              "value": "true"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "ibexa": [
+    {
+      "type": "library",
+      "bom-ref": "app:site/composer/demo/paper@1.2.3",
+      "name": "demo/paper",
+      "version": "1.2.3",
+      "purl": "pkg:composer/demo/paper@1.2.3",
+      "properties": [
+        {
+          "name": "secmon:composer-type",
+          "value": "ibexa-bundle"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "app:site/composer/demo/sky@1.2.3",
+      "name": "demo/sky",
+      "version": "1.2.3",
+      "purl": "pkg:composer/demo/sky@1.2.3",
+      "properties": [
+        {
+          "name": "secmon:composer-type",
+          "value": "ezplatform-bundle"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "app:site/composer/ibexa/content@4.6.1",
+      "name": "ibexa/content",
+      "version": "4.6.1",
+      "purl": "pkg:composer/ibexa/content@4.6.1",
+      "properties": [
+        {
+          "name": "secmon:composer-type",
+          "value": "metapackage"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "app:site/composer/ibexa/core@4.6.1",
+      "name": "ibexa/core",
+      "version": "4.6.1",
+      "purl": "pkg:composer/ibexa/core@4.6.1"
+    }
+  ]
+}

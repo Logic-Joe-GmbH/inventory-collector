@@ -1,7 +1,6 @@
 package detect
 
 import (
-	"bytes"
 	"compress/gzip"
 	"errors"
 	"io"
@@ -53,6 +52,7 @@ func AllowSystemPaths(guard *fsaccess.Guard, root string) {
 		guard.AllowDetection(filepath.Join(root, path))
 	}
 	guard.AllowDetection(filepath.Join(root, dpkgStatusPath))
+	guard.AllowDir(DpkgJournalDir(root), IsDpkgJournalName)
 	guard.AllowDir(filepath.Join(root, aptListsDir), isAptIndexName)
 }
 
@@ -173,85 +173,6 @@ func (c *countingReader) Read(buffer []byte) (int, error) {
 	n, err := c.inner.Read(buffer)
 	c.read += int64(n)
 	return n, err
-}
-
-// readDpkgStatus reads the installed packages from the package database.
-// skipped counts installed packages that could not be taken over; with any,
-// the result is not the whole database and the status says so.
-func readDpkgStatus(files fsaccess.FS, root string) (packages []debPackage, status string, skipped int) {
-	file, err := files.Open(filepath.Join(root, dpkgStatusPath))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, StatusAbsent, 0
-	}
-	if err != nil {
-		return nil, StatusUnreadable, 0
-	}
-	defer file.Close()
-
-	current := map[string]string{}
-	flush := func() {
-		defer func() { current = map[string]string{} }()
-		if len(current) == 0 {
-			return
-		}
-		// not-installed and config-files are not installed software. Every other
-		// state is: an update that stopped after unpacking leaves the new version
-		// in the database, unconfigured, and it is reported with its state.
-		installed, state, known := dpkgState(current["Status"])
-		if !known {
-			skipped++
-			return
-		}
-		if !installed {
-			return
-		}
-		pkg := debPackage{
-			Name: current["Package"], Version: current["Version"], Arch: current["Architecture"],
-			MultiArchSame: current["Multi-Arch"] == "same", State: state,
-		}
-		pkg.Source, pkg.SourceVer = pkg.Name, pkg.Version
-		if source := current["Source"]; source != "" {
-			name, rest, _ := strings.Cut(source, " ")
-			pkg.Source = name
-			if version := strings.Trim(strings.TrimSpace(rest), "()"); version != "" {
-				pkg.SourceVer = version
-			}
-		}
-		if !debNamePattern.MatchString(pkg.Name) || !debVersion.MatchString(pkg.Version) ||
-			!debArchPattern.MatchString(pkg.Arch) || !debNamePattern.MatchString(pkg.Source) ||
-			!debVersion.MatchString(pkg.SourceVer) || len(packages) >= maxPackages {
-			skipped++
-			return
-		}
-		packages = append(packages, pkg)
-	}
-	wanted := []string{"Package", "Status", "Version", "Architecture", "Multi-Arch", "Source"}
-	counted := &countingReader{inner: io.LimitReader(file, maxDpkgBytes+1)}
-	err = eachLine(counted, func(line []byte) error {
-		if len(bytes.TrimSpace(line)) == 0 {
-			flush()
-			return nil
-		}
-		if line[0] == ' ' || line[0] == '\t' {
-			return nil
-		}
-		for _, key := range wanted {
-			if value, ok := field(line, key); ok {
-				current[key] = value
-			}
-		}
-		return nil
-	})
-	flush()
-	switch {
-	case err != nil:
-		return nil, StatusUnreadable, 0
-	case counted.read > maxDpkgBytes:
-		return nil, StatusTooLarge, 0
-	case skipped > 0:
-		return packages, StatusTruncated, skipped
-	}
-	return packages, StatusRead, 0
 }
 
 // Origins of package sources that belong to the distribution itself; the same
@@ -529,8 +450,11 @@ func scanPackagesIndex(files fsaccess.FS, path, origin string, distro bool, want
 // is the same whatever the origin, so that the identity does not change when
 // the proof arrives later; the property with the origin decides whether the
 // platform compares a package with the security data of the distribution.
-func debComponents(release *osRelease, packages []debPackage, origins map[debKey]aptOrigin) []bom.Component {
-	components := make([]bom.Component, 0, len(packages))
+//
+// dropped counts packages that give no component of their own: a package URL another package
+// already gave, or one longer than allowed. With any, the database is not reported completely.
+func debComponents(release *osRelease, packages []debPackage, origins map[debKey]aptOrigin) (components []bom.Component, dropped int) {
+	components = make([]bom.Component, 0, len(packages))
 	seen := map[string]bool{}
 	for _, pkg := range packages {
 		qualifiers := map[string]string{}
@@ -569,6 +493,7 @@ func debComponents(release *osRelease, packages []debPackage, origins map[debKey
 		purl := bom.Purl("deb", release.ID, pkg.Name, pkg.Version, qualifiers)
 		ref := purl
 		if seen[ref] || len(purl) > bom.MaxPurl {
+			dropped++
 			continue
 		}
 		seen[ref] = true
@@ -576,7 +501,7 @@ func debComponents(release *osRelease, packages []debPackage, origins map[debKey
 			Type: "library", BOMRef: ref, Name: pkg.Name, Version: pkg.Version, Purl: purl, Properties: properties,
 		})
 	}
-	return components
+	return components, dropped
 }
 
 // InstalledPackageNames returns the names of the installed packages, sorted and

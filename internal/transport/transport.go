@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	PathSnapshots  = "/v1/snapshots"
-	PathHeartbeats = "/v1/heartbeats"
+	PathSnapshots    = "/v1/snapshots"
+	PathHeartbeats   = "/v1/heartbeats"
+	PathObservations = "/v1/observations"
 
 	RequestTimeout = 60 * time.Second
 )
@@ -32,7 +33,7 @@ const (
 	Retry
 	// SequenceRejected: the counter is older than what the platform has seen (409).
 	SequenceRejected
-	// FullRequired: the platform does not know the checksum of a heartbeat (412).
+	// FullRequired: a heartbeat or measurement needs a full inventory (412).
 	FullRequired
 	// Unauthorized: the identifier of the host is not accepted (401, 403).
 	Unauthorized
@@ -47,7 +48,7 @@ func (o Outcome) String() string {
 }
 
 // Classify maps a status code. status 0 means no answer.
-func Classify(status int, heartbeat bool) Outcome {
+func Classify(status int, canRequestFull bool) Outcome {
 	switch {
 	case status >= 200 && status < 300:
 		return Accepted
@@ -57,7 +58,7 @@ func Classify(status int, heartbeat bool) Outcome {
 		return Unauthorized
 	case status == 409:
 		return SequenceRejected
-	case status == 412 && heartbeat:
+	case status == 412 && canRequestFull:
 		return FullRequired
 	case status == 0 || status == 408 || status == 425 || status == 429 || status >= 500:
 		return Retry
@@ -102,7 +103,7 @@ func New(platformURL, token, version string, roots *x509.CertPool) (*Client, err
 	}, nil
 }
 
-// Target is the address a path is sent to, for the log.
+// Target is the destination of the request. Never log it.
 func (c *Client) Target(path string) string {
 	target := *c.base
 	target.Path = strings.TrimRight(target.Path, "/") + path

@@ -10,8 +10,5 @@ BindReadOnlyPaths=/var/www/website/current/package-lock.json
 BindReadOnlyPaths=/opt/tomcat/RELEASE-NOTES
 # container_list ("-": the administrator's timer may not have written it yet)
 BindReadOnlyPaths=-/var/lib/inventory-collector-admin/containers.tsv
-# Only with syft: the program and the directories it scans. Syft reads these
-# directories itself, without the collector's list of refused names; bind the
-# directory with the archives, never the root of an application.
-#BindReadOnlyPaths=/usr/local/lib/inventory-collector/syft
-#BindReadOnlyPaths=/var/www/website/current/lib
+# The entry syft of the configuration needs no line: syft is no longer run, and its
+# directories are reported as not supported.

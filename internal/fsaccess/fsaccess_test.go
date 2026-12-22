@@ -25,6 +25,20 @@ func TestDeniedNames(t *testing.T) {
 	}
 }
 
+func TestDpkgListScope(t *testing.T) {
+	const dir = "/var/lib/dpkg/info/"
+	for _, file := range []string{"passwd.list", "shadow-utils.list", "credentials-helper:amd64.list", "secrets.list"} {
+		if DeniedName(dir+file, true) || !DeniedName(file, true) || !DeniedName("/srv/"+file, true) {
+			t.Fatal("package list exception escaped its directory")
+		}
+	}
+	for _, file := range []string{"/etc/passwd", "/etc/shadow", dir + "passwd", dir + "passwd.list.bak", dir + "sub/passwd.list", dir + ".env.list", dir + "passwd.LIST", dir + "passwd.key"} {
+		if !DeniedName(file, true) {
+			t.Fatal("credential allowed")
+		}
+	}
+}
+
 func TestGuardOpensOnlyWhatWasAllowed(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string) string {

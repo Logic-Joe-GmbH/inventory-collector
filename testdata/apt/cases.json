@@ -1,0 +1,618 @@
+{
+  "expect_pockets": {
+    "noble": "release",
+    "noble-security": "security",
+    "noble-updates": "updates",
+    "bookworm": "release",
+    "bookworm-security": "security",
+    "bookworm-updates": "updates",
+    "security-short-validity": "security",
+    "security-no-expiry": "security",
+    "security-bad-expiry": "security",
+    "updates-old": "updates",
+    "updates-bad-date": "updates",
+    "updates-no-date": "updates",
+    "vendor": "other"
+  },
+  "cases": [
+    {
+      "name": "noble-fresh",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "noble": ["1.0-1"],
+        "noble-security": ["1.0-3"],
+        "noble-updates": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "read",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "newer",
+          "secmon:candidate-version": "1.0-3",
+          "secmon:candidate-pocket": "security"
+        }
+      }
+    },
+    {
+      "name": "bookworm-fresh",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "debian",
+      "codename": "bookworm",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "bookworm": ["1.0-1"],
+        "bookworm-security": ["1.0-3"],
+        "bookworm-updates": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "read",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "newer",
+          "secmon:candidate-version": "1.0-3",
+          "secmon:candidate-pocket": "security"
+        }
+      }
+    },
+    {
+      "name": "security-before-seven-days",
+      "now": "2026-12-23T05:28:39Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "noble": ["1.0-1"],
+        "noble-security": ["1.0-3"],
+        "noble-updates": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "read",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "newer",
+          "secmon:candidate-version": "1.0-3",
+          "secmon:candidate-pocket": "security"
+        }
+      }
+    },
+    {
+      "name": "security-over-seven-days",
+      "now": "2026-12-23T05:28:41Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "noble": ["1.0-1"],
+        "noble-security": ["1.0-3"],
+        "noble-updates": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "stale",
+          "candidate_reasons": ["lists_stale"]
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown"
+        }
+      }
+    },
+    {
+      "name": "updates-over-seven-days",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "noble": ["1.0-1"],
+        "noble-security": ["1.0-3"],
+        "updates-old": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "stale",
+          "candidate_reasons": ["lists_stale"]
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown"
+        }
+      }
+    },
+    {
+      "name": "expired-before-seven-days",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "debian",
+      "codename": "bookworm",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "bookworm": ["1.0-1"],
+        "security-short-validity": ["1.0-3"],
+        "bookworm-updates": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "stale",
+          "candidate_reasons": ["lists_stale"]
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown"
+        }
+      }
+    },
+    {
+      "name": "security-without-valid-until",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "debian",
+      "codename": "bookworm",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "bookworm": ["1.0-1"],
+        "security-no-expiry": ["1.0-3"],
+        "bookworm-updates": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "read",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "newer",
+          "secmon:candidate-version": "1.0-3",
+          "secmon:candidate-pocket": "security"
+        }
+      }
+    },
+    {
+      "name": "invalid-valid-until",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "debian",
+      "codename": "bookworm",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "bookworm": ["1.0-1"],
+        "security-bad-expiry": ["1.0-3"],
+        "bookworm-updates": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "unavailable",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown"
+        }
+      }
+    },
+    {
+      "name": "release-only",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "noble": ["1.0-1"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "unavailable",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown"
+        }
+      }
+    },
+    {
+      "name": "missing-security",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "debian",
+      "codename": "bookworm",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "bookworm": ["1.0-1"],
+        "bookworm-updates": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "unavailable",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown"
+        }
+      }
+    },
+    {
+      "name": "missing-updates-index",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "noble": ["1.0-1"],
+        "noble-security": ["1.0-3"],
+        "noble-updates": null
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "unavailable",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown"
+        }
+      }
+    },
+    {
+      "name": "no-lists",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {},
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "unavailable",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown"
+        }
+      }
+    },
+    {
+      "name": "future-updates",
+      "now": "2026-12-16T02:00:00Z",
+      "distribution": "debian",
+      "codename": "bookworm",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "bookworm": ["1.0-1"],
+        "bookworm-security": ["1.0-3"],
+        "bookworm-updates": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "unavailable",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown"
+        }
+      }
+    },
+    {
+      "name": "invalid-date",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "noble": ["1.0-1"],
+        "noble-security": ["1.0-3"],
+        "updates-bad-date": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "unavailable",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown"
+        }
+      }
+    },
+    {
+      "name": "missing-date",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "noble": ["1.0-1"],
+        "noble-security": ["1.0-3"],
+        "updates-no-date": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "unavailable",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown"
+        }
+      }
+    },
+    {
+      "name": "old-vendor-beside-distribution",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "noble": ["1.0-1"],
+        "noble-security": ["1.0-3"],
+        "noble-updates": ["1.0-2"],
+        "vendor": []
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "read",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "newer",
+          "secmon:candidate-version": "1.0-3",
+          "secmon:candidate-pocket": "security"
+        }
+      }
+    },
+    {
+      "name": "held-with-offer",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "hold ok installed"
+      },
+      "indexes": {
+        "noble": ["1.0-1"],
+        "noble-security": ["1.0-3"],
+        "noble-updates": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "read",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "newer",
+          "secmon:candidate-version": "1.0-3",
+          "secmon:candidate-pocket": "security",
+          "secmon:package-held": "true"
+        }
+      }
+    },
+    {
+      "name": "held-with-stale-lists",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "hold ok installed"
+      },
+      "indexes": {
+        "noble": ["1.0-1"],
+        "noble-security": ["1.0-3"],
+        "updates-old": ["1.0-2"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "stale",
+          "candidate_reasons": ["lists_stale"]
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown",
+          "secmon:package-held": "true"
+        }
+      }
+    },
+    {
+      "name": "installed-from-vendor-offered-by-updates",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "ubuntu",
+      "codename": "noble",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "noble": ["1.0-0"],
+        "noble-security": ["1.0-2"],
+        "noble-updates": ["1.0-10"],
+        "vendor": ["1.0-1"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "read",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "newer",
+          "secmon:candidate-version": "1.0-10",
+          "secmon:candidate-pocket": "updates"
+        }
+      }
+    },
+    {
+      "name": "compared-no-newer",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "debian",
+      "codename": "bookworm",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "bookworm": ["1.0-1"],
+        "bookworm-security": [],
+        "bookworm-updates": ["1.0-0"]
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "read",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "none_newer"
+        }
+      }
+    },
+    {
+      "name": "package-not-listed",
+      "now": "2026-12-16T10:00:00Z",
+      "distribution": "debian",
+      "codename": "bookworm",
+      "installed": {
+        "name": "example-agent",
+        "architecture": "amd64",
+        "version": "1.0-1",
+        "status": "install ok installed"
+      },
+      "indexes": {
+        "bookworm": [],
+        "bookworm-security": [],
+        "bookworm-updates": []
+      },
+      "expect": {
+        "packages": {
+          "status": "read",
+          "reasons": [],
+          "candidates": "read",
+          "candidate_reasons": []
+        },
+        "properties": {
+          "secmon:candidate-result": "unknown"
+        }
+      }
+    }
+  ]
+}
